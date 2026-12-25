@@ -8,9 +8,9 @@ data = json.JSONDecoder().raw_decode(src[src.index('root.voiceData = ') + 17:])[
 new = json.load(open('../romchyk-racing/tools/voice/extra.json', encoding='utf-8'))
 core = open('js/core.js', encoding='utf-8').read()
 main = open('js/main.js', encoding='utf-8').read()
-words = re.findall(r"\['([А-ЯІЇЄҐ]+)', '", core[core.index('core.WORDS'):core.index('core.CARGO')])
-keys = list('ОАМТНРСІКЛПЕВИДУГБЗ') + [f'{i}!' for i in range(1, 11)] + [f'{i}?' for i in range(1, 10)] + [f'{i} плюс' for i in range(1, 10)] + [
-    'Скільки буде', 'Молодець!', 'Супер!', 'Чудово!', 'Так тримати!', 'Руш!'] + [w[0] + w[1:].lower() + '!' for w in words]
+words = re.findall(r"\['([А-ЯІЇЄҐ]+)', '[^']+'(?:, '([^']+)')?\]", core[core.index('core.WORDS'):core.index('core.CARGO')])
+keys = list('ОАМТНРСІКЛПЕВИДУГБЗФЙЧЬ') + [f'{i}!' for i in range(1, 11)] + [f'{i}?' for i in range(1, 10)] + [f'{i} плюс' for i in range(1, 10)] + [f'{i} мінус' for i in range(2, 11)] + [
+    'Скільки буде', 'Молодець!', 'Супер!', 'Чудово!', 'Так тримати!', 'Руш!'] + [k or w[0] + w[1:].lower() + '!' for w, k in words]
 keys += re.findall(r"'([А-ЯІЇЄҐ][^']*(?:!|\?|\.\.\.))'", main)
 out, miss = {}, []
 for k in dict.fromkeys(keys):

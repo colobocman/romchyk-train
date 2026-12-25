@@ -94,6 +94,8 @@
     .round { position: fixed; display: none; width: 64px; height: 64px; border-radius: 50%; background: rgba(255,255,255,.88); font-size: 32px; line-height: 64px; padding: 0; box-shadow: 0 4px 0 rgba(0,0,0,.18); }
     .playing .round { display: block; }
     #sound { top: max(10px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); width: 50px; height: 50px; font-size: 24px; line-height: 50px; }
+    /* на невисокому телефоні кнопка звуку лежала б на станції */
+    @media (orientation: portrait) and (min-aspect-ratio: 20/39) { #sound { top: 19vh; left: 4px; width: 40px; height: 40px; font-size: 19px; line-height: 40px; } }
     .big { position: fixed; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); padding: 12px 44px; border-radius: 40px; background: #43a047; color: #fff; font-size: 34px; box-shadow: 0 6px 0 #2e7d32; animation: beat 1s ease-in-out infinite; white-space: nowrap; }
     #next { background: #e53935; box-shadow: 0 6px 0 #b71c1c; }
     @keyframes beat { 50% { transform: translateX(-50%) scale(1.08); } }

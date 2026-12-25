@@ -19,8 +19,10 @@
   core.COLORS = [['red', '#e53935'], ['blue', '#1e88e5'], ['green', '#43a047'], ['yellow', '#fbc02d'], ['violet', '#8e24aa']];
   core.ANIMALS = [['cow', '🐮'], ['sheep', '🐑'], ['pig', '🐷'], ['chicken', '🐔'], ['rabbit', '🐰']];
   core.LETTERS = 'ОАМТНРСІКЛПЕВИДУ'.split('');
-  // Слово, картинка: перша літера — підказка до станції, усе слово — вагончики.
-  core.WORDS = [['КІТ', '🐱'], ['ДІМ', '🏠'], ['СИР', '🧀'], ['ЛЕВ', '🦁'], ['ПЕС', '🐶'], ['НІС', '👃'], ['МАМА', '👩'], ['ТАТО', '👨'], ['СОВА', '🦉'], ['ВОДА', '💧'], ['ВОВК', '🐺'], ['СЛОН', '🐘']];
+  // Слово, картинка й ключ запису, якщо це не «Слово!».
+  core.WORDS = [['СОВА', '🦉'], ['ВОДА', '💧'], ['ВОВК', '🐺'], ['СЛОН', '🐘'], ['ЛІТАК', '✈️'], ['КАВУН', '🍉'], ['ЛИМОН', '🍋'], ['АКУЛА', '🦈'],
+    ['ПЕСИК', '🐶', 'Песик'], ['КОТИК', '🐱', 'Котик'], ['МІСТО', '🏙️', 'Місто'], ['РАКЕТА', '🚀'], ['КОРОВА', '🐮'], ['ДЕРЕВО', '🌳'], ['ДЕЛЬФІН', '🐬', 'Дельфін'], ['ТРАКТОР', '🚜', 'Трактор'], ['АВТОБУС', '🚌', 'Автобус'], ['ЗАЙЧИК', '🐰', 'Зайчик']];
+  core.wordKey = function (w) { return w[2] || w[0][0] + w[0].slice(1).toLowerCase() + '!'; };
   core.CARGO = ['🍎', '🎁', '🧸', '🥕', '⚽', '🍉', '📦', '🌻'];
   const HEAD = core.HEAD = 190;           // де стоїть носом потяг у депо
   core.LOCO = 100; core.WAGON = 79;        // довжина локомотива й вагончика разом зі зчіпкою
@@ -61,84 +63,124 @@
   // Кнопка стрілки стоїть поруч із колією, щоб потяг її не ховав.
   core.buttonAt = function (s) { return [s.u - 30, s.v - 62]; };
 
-  // Що написано на станціях. З рівнями видів більшає, далі вони чергуються.
-  const KINDS = ['color', 'animal', 'number', 'letter', 'count', 'first', 'sum'];
+  // Завдання рейсу. На станціях відповіді, на картці — приклад, ряд, купа ящиків або слово.
+  const KINDS = ['tens', 'sum', 'next', 'missing', 'minus', 'first', 'sum3'];
   core.kindAt = function (n) { return n < KINDS.length ? KINDS[n] : KINDS[(n * 3 + 1) % KINDS.length]; };
+  const between = function (rng, a, b) { return a + Math.floor(rng() * (b - a + 1)); };
 
   function signs(kind, k, rng, n) {
-    if (kind === 'color') return shuffled(core.COLORS, rng).slice(0, k).map(function (c) { return { key: c[0], color: c[1] }; });
-    if (kind === 'animal') return shuffled(core.ANIMALS, rng).slice(0, k).map(function (a) { return { key: a[0], pic: a[1] }; });
-    if (kind === 'letter') return shuffled(core.LETTERS.slice(0, Math.min(16, 6 + n)), rng).slice(0, k).map(function (l) { return { key: l, text: l }; });
-    if (kind === 'first') {
+    if (kind === 'first' || kind === 'missing') {
       const used = {}, out = [];
       shuffled(core.WORDS, rng).forEach(function (w) {
-        if (out.length < k && !used[w[0][0]]) { used[w[0][0]] = 1; out.push({ key: w[0][0], text: w[0][0], word: w[0], pic: w[1] }); }
+        if (out.length >= k) return;
+        const at = kind === 'first' ? 0 : between(rng, 1, w[0].length - 1), l = w[0][at];
+        if (used[l] || l === 'Ь') return;
+        used[l] = 1;
+        out.push({ key: l, text: l, word: w, at: at, pic: w[1] });
       });
       return out;
     }
-    const max = kind === 'sum' ? Math.min(10, 5 + Math.floor(n / 7)) : Math.min(kind === 'count' ? 6 : 10, 4 + Math.floor(n / 3));
-    const from = kind === 'sum' ? 2 : 1, all = [];
-    for (let i = from; i <= Math.max(max, from + k - 1); i++) all.push(i);
-    return shuffled(all, rng).slice(0, k).map(function (x) {
+    // Відповіді близькі одна до одної: навмання не вгадаєш.
+    const lo = kind === 'tens' ? 11 : kind === 'next' ? 12 : kind === 'minus' ? 2 : kind === 'sum3' ? 6 : 7;
+    const hi = kind === 'tens' || kind === 'next' ? Math.min(50, 26 + n) : kind === 'minus' ? Math.min(15, 8 + Math.floor(n / 4)) : Math.min(20, 12 + Math.floor(n / 4));
+    const x0 = between(rng, lo, hi), near = shuffled([1, -1, 2, -2, 10, -10, 3, -3, 4, -4, 5, -5], rng).map(function (d) { return x0 + d; }).filter(function (x) { return x >= lo && x <= hi; });
+    return shuffled([x0].concat(near.slice(0, k - 1)), rng).map(function (x) {
       const o = { key: String(x), text: String(x), num: x };
-      if (kind === 'sum') { o.a = 1 + Math.floor(rng() * (x - 1)); o.b = x - o.a; }
+      if (kind === 'sum') { o.a = between(rng, Math.max(1, x - 9), Math.min(9, x - 1)); if (x > 18) o.a = 10; o.b = x - o.a; }
+      if (kind === 'sum3') { o.a = between(rng, 1, Math.min(9, x - 2)); o.b = between(rng, Math.max(1, x - o.a - 9), Math.min(9, x - o.a - 1)); o.c = x - o.a - o.b; }
+      if (kind === 'minus') { o.b = between(rng, 1, Math.min(9, 20 - x)); o.a = x + o.b; }
+      if (kind === 'next') { const st = x % 10 === 0 && x > 20 ? 10 : x % 5 === 0 && x > 14 ? 5 : between(rng, 1, 2); o.row = [x - st * 3, x - st * 2, x - st].filter(function (q) { return q >= 0; }); }
       return o;
     });
   }
 
+  // Збирання потяга: ряд чисел, слово, вага (сума), візерунок, пропущені числа.
+  const BUILDS = core.BUILDS = ['seq', 'word', 'weight', 'pattern', 'gap'];
+  function buildPlan(lv, n, rng) {
+    const bk = lv.build = BUILDS[n % BUILDS.length], round = Math.floor(n / BUILDS.length), W5 = core.COLORS.map(function (c) { return { key: c[0], color: c[1] }; });
+    const paint = function (w, i) { w.color = w.color || core.COLORS[(i + n) % core.COLORS.length][1]; return w; };
+    const numb = function (x) { return { text: String(x), num: x }; };
+    let extra = [];
+    lv.given = [];
+    if (bk === 'word') {
+      lv.word = core.WORDS[(round * 5 + 1) % core.WORDS.length];
+      lv.wagons = lv.word[0].split('').map(function (c) { return { text: c }; });
+      extra = shuffled(core.LETTERS.filter(function (c) { return lv.word[0].indexOf(c) < 0; }), rng).slice(0, lv.wagons.length > 5 ? 1 : 2).map(function (c) { return { text: c }; });
+    } else if (bk === 'pattern') {
+      const c = shuffled(W5, rng), unit = [[0, 1], [0, 1, 1], [0, 1, 2], [0, 0, 1], [0, 1, 0, 2]][round % 5], many = Math.min(7, unit.length * 2 + 1 + (round > 4 ? 1 : 0));
+      lv.wagons = Array.from({ length: Math.max(6, many) }, function (_, i) { return Object.assign({}, c[unit[i % unit.length]]); });
+      const show = Math.max(unit.length + 1, lv.wagons.length - 3);
+      lv.given = lv.wagons.map(function (_, i) { return i; }).slice(0, show);
+      extra = [Object.assign({}, c[3])];
+      if (unit.length > 2) extra.push(Object.assign({}, c[4]));
+    } else if (bk === 'weight') {
+      // Паровоз чекає рівно таку вагу. Підходить будь-який правильний набір.
+      const picks = round < 2 ? 2 : 3, own = [];
+      while (own.length < picks) { const x = between(rng, 2, round < 2 ? 7 : 9); if (own.indexOf(x) < 0) own.push(x); }
+      lv.total = own.reduce(function (a, b) { return a + b; }, 0);
+      const rest = shuffled([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].filter(function (x) { return own.indexOf(x) < 0 && x !== lv.total; }), rng);
+      lv.answer = own.slice();
+      lv.wagons = [];
+      extra = own.concat(rest.slice(0, 2)).map(numb);
+    } else {
+      const step = [1, 2, 10, 5, 1, 2][(round + (bk === 'gap' ? 1 : 0)) % 6], back = round % 3 === 2, many = bk === 'gap' ? 6 : 5;
+      const top = Math.floor((50 - step * (many - 1)) / (step > 2 ? step : 1)), first = step > 2 ? step * between(rng, 0, Math.min(top, 3)) + (step === 5 || step === 10 ? step : 0) : between(rng, 8, Math.min(top, 14 + n * 2));
+      let row = Array.from({ length: many }, function (_, i) { return first + i * step; });
+      row = row.filter(function (x) { return x <= 100; });
+      if (back) row.reverse();
+      lv.wagons = row.map(numb);
+      lv.given = bk === 'gap' ? [0, 2, 4] : step === 1 && !back ? [0] : [0, 1];
+      extra = [row[2] + (step > 2 ? 1 : step * many), row[3] - step * many - 1].filter(function (x) { return x > 0 && row.indexOf(x) < 0; }).slice(0, 2).map(numb);
+    }
+    lv.wagons.forEach(paint);
+    const need = lv.wagons.filter(function (_, i) { return lv.given.indexOf(i) < 0; });
+    lv.loose = shuffled(need.concat(extra).map(function (w, i) { return paint(Object.assign({}, w), i + 2); }), rng);
+    const same = function (a, b) { return a.text ? a.text === b.text : a.key === b.key; };
+    if (need.length > 1 && need.every(function (w, i) { return same(w, lv.loose[i]); })) lv.loose.reverse();
+  }
+
+  // Скільки ящиків просить станція і якими пачками їх можна брати.
+  core.PACKS = [10, 5, 2, 1];
+  core.orderAt = function (n, trip) { const rng = rngOf(n * 11 + trip); return between(rng, 6 + Math.min(10, n), Math.min(50, 14 + n * 2)); };
+  core.bestPack = function (left) { return core.PACKS.filter(function (p) { return p <= left; })[0]; };
+
   core.makeLevel = function (n) {
-    const rng = rngOf(n), k = n < 2 ? 2 : n < 7 ? 3 : n < 16 ? 4 : 3 + n % 3;
-    const lv = { n: n, kind: core.kindAt(n), theme: core.THEMES[n % core.THEMES.length], loco: core.LOCOS[n % core.LOCOS.length], edges: [], switches: [], stations: [] };
-    const gap = Math.min(190, 400 / (k - 1)), top = W / 2 - gap * (k - 1) / 2 + 12;
+    const rng = rngOf(n), grid = n % 2 === 1, k = grid ? (n < 4 ? 3 : 4) : n < 2 ? 3 : 4 + (n % 6 === 4 ? 1 : 0);
+    const lv = { n: n, kind: core.kindAt(n), theme: core.THEMES[n % core.THEMES.length], loco: core.LOCOS[n % core.LOCOS.length], edges: [], switches: [], stations: [], grid: grid };
+    const gap = Math.min(grid ? 140 : 190, 400 / (k - 1)), top = W / 2 - gap * (k - 1) / 2 + 12;
     const sg = signs(lv.kind, k, rng, n);
     for (let i = 0; i < k; i++) lv.stations.push({ i: i, u: 836, v: top + gap * i, sign: sg[i], served: false });
-
-    // Дерево стрілок: кожна ділить станції на верхні й нижні.
-    let depth = 0;
-    (function look(a, b, d) { depth = Math.max(depth, d); if (a === b) return; const m = split(a, b); look(a, m, d + 1); look(m + 1, b, d + 1); })(0, k - 1, 0);
-    function split(a, b) { return n < 4 ? a : Math.floor((a + b) / 2) - ((n + a) % 3 === 0 && b - a > 1 ? 1 : 0) < a ? a : Math.floor((a + b) / 2) - ((n + a) % 3 === 0 && b - a > 1 ? 1 : 0); }
-    const step = Math.min(210, (836 - 130 - 285) / Math.max(1, depth - 1));
-    const midV = function (a, b) { return (lv.stations[a].v + lv.stations[b].v) / 2; };
     const add = function (e, from, to) { e.i = lv.edges.length; e.from = from; e.to = to; lv.edges.push(e); return e.i; };
-    const u0 = 285;
-    function node(a, b, d) { // повертає точку й куди вона веде
-      if (a === b) return { p: [lv.stations[a].u, lv.stations[a].v], to: { station: a } };
-      const m = split(a, b), sw = { i: lv.switches.length, u: u0 + d * step, v: midV(a, b), outs: [], state: 0, range: [a, b], mid: m };
-      lv.switches.push(sw);
-      [[a, m], [m + 1, b]].forEach(function (r) {
-        const c = node(r[0], r[1], d + 1);
-        sw.outs.push(add(curve([sw.u, sw.v], c.p), { sw: sw.i }, c.to));
-      });
-      return { p: [sw.u, sw.v], to: { sw: sw.i } };
-    }
-    const first = node(0, k - 1, 0);
-    lv.start = add(measure([[-700, first.p[1]], [0, first.p[1]], first.p]), null, first.to);
+    if (grid) web(lv, k, top, gap, add); else tree(lv, k, n, add);
     lv.switches.forEach(function (s) { s.state = rng() < 0.5 ? 0 : 1; });
 
-    // Рейси: кожна станція по разу. Перший завжди потребує хоч однієї перемкнутої стрілки.
-    lv.trips = shuffled(lv.stations.map(function (s) { return s.i; }), rng);
-    if (core.goesTo(lv) === lv.trips[0]) lv.switches[0].state = 1 - lv.switches[0].state;
+    lv.trips = shuffled(lv.stations.map(function (s) { return s.i; }), rng).slice(0, 3);
+    // Закриті колії: щорейсу інші. До станції завжди лишається хоч одна дорога.
+    lv.closed = lv.trips.map(function (st) {
+      if (!grid) return [];
+      let way = [];
+      (function walk(to) { // випадкова дорога, яка лишиться відкритою
+        if (to.station !== undefined) return to.station === st;
+        const s = lv.switches[to.sw];
+        return shuffled([0, 1], rng).some(function (o) { way.push(s.outs[o]); if (walk(lv.edges[s.outs[o]].to)) return true; way.pop(); return false; });
+      })(lv.edges[lv.start].to);
+      const useful = lv.edges.filter(function (e) { return e.i !== lv.start && way.indexOf(e.i) < 0 && core.leads(lv, e.to, st, []); }).map(function (e) { return e.i; });
+      return shuffled(useful, rng).slice(0, n < 4 ? 1 : n < 12 ? 2 : 3);
+    });
+    if (core.goesTo(lv, lv.closed[0]) === lv.trips[0]) { // перший рейс завжди потребує хоч однієї стрілки
+      const s = lv.switches[lv.edges[lv.start].to.sw], other = lv.edges[s.outs[1 - s.state]];
+      if (!core.leads(lv, other.to, lv.trips[0], lv.closed[0]) || lv.closed[0].indexOf(other.i) >= 0) s.state = 1 - s.state;
+      else { const e = core.wayTo(lv, lv.trips[0], lv.closed[0]), q = lv.switches[lv.edges[e[e.length - 1]].from.sw]; q.state = 1 - q.state; }
+    }
     lv.cargo = shuffled(core.CARGO, rng);
+    lv.orders = lv.trips.map(function (_, t) { return core.orderAt(n, t); });
+    buildPlan(lv, n, rng);
 
-    // Вагончики: по порядку, словом або за зразком кольорів.
-    const bk = lv.build = n === 0 ? 'count' : ['count', 'word', 'color'][n % 3], many = Math.min(4, 2 + Math.floor(n / 4));
-    if (bk === 'word') {
-      const w = core.WORDS[Math.floor(n / 3) % core.WORDS.length];
-      lv.word = w;
-      lv.wagons = w[0].split('').map(function (c) { return { text: c }; });
-    } else if (bk === 'count') {
-      const from = n < 6 ? 1 : 1 + Math.floor(rng() * (11 - many));
-      lv.wagons = Array.from({ length: many }, function (_, i) { return { text: String(from + i), num: from + i }; });
-    } else lv.wagons = shuffled(core.COLORS, rng).slice(0, many).map(function (c) { return { key: c[0], color: c[1] }; });
-    lv.wagons.forEach(function (w, i) { w.color = w.color || core.COLORS[(i + n) % core.COLORS.length][1]; });
-    lv.loose = shuffled(lv.wagons.map(function (_, i) { return i; }), rng);
-    if (lv.loose.every(function (x, i) { return x === i; })) lv.loose.reverse();
-
-    // Перешкоди: одна на рейс, з п'ятого рівня.
+    // Перешкоди: одна на рейс, лише там, де немає закритих колій.
     lv.blocks = [];
-    if (n >= 4) lv.trips.forEach(function (st, t) {
-      if (rng() > 0.35 + Math.min(0.4, n / 60)) return;
-      const way = core.wayTo(lv, st), e = lv.edges[way[1 + Math.floor(rng() * (way.length - 1))]];
+    if (!grid) lv.trips.forEach(function (st, t) {
+      if (rng() > 0.6) return;
+      const way = core.wayTo(lv, st, []), e = lv.edges[way[1 + Math.floor(rng() * (way.length - 1))]];
       // Подалі від кнопок стрілок, щоб палець не плутав корівку зі стрілкою.
       const spot = [0.5, 0.6, 0.42, 0.7, 0.78].map(function (k) { return e.len * k; }).filter(function (s) {
         const q = core.at(e, s);
@@ -149,21 +191,69 @@
     return lv;
   };
 
-  // Перелік ділянок від депо до станції.
-  core.wayTo = function (lv, st) {
+  // Дерево стрілок: кожна ділить станції на верхні й нижні.
+  function tree(lv, k, n, add) {
+    let depth = 0;
+    const split = function (a, b) { const m = Math.floor((a + b) / 2) - ((n + a) % 3 === 0 && b - a > 1 ? 1 : 0); return Math.max(a, m); };
+    (function look(a, b, d) { depth = Math.max(depth, d); if (a === b) return; const m = split(a, b); look(a, m, d + 1); look(m + 1, b, d + 1); })(0, k - 1, 0);
+    const step = Math.min(210, (836 - 130 - 285) / Math.max(1, depth - 1)), u0 = 285;
+    function node(a, b, d) { // повертає точку й куди вона веде
+      if (a === b) return { p: [lv.stations[a].u, lv.stations[a].v], to: { station: a } };
+      const m = split(a, b), sw = { i: lv.switches.length, u: u0 + d * step, v: (lv.stations[a].v + lv.stations[b].v) / 2, outs: [], state: 0 };
+      lv.switches.push(sw);
+      [[a, m], [m + 1, b]].forEach(function (r) {
+        const c = node(r[0], r[1], d + 1);
+        sw.outs.push(add(curve([sw.u, sw.v], c.p), { sw: sw.i }, c.to));
+      });
+      return { p: [sw.u, sw.v], to: { sw: sw.i } };
+    }
+    const first = node(0, k - 1, 0);
+    lv.start = add(measure([[-700, first.p[1]], [0, first.p[1]], first.p]), null, first.to);
+  }
+
+  // Мережа: колії розходяться й знову сходяться, тож до станції кілька доріг.
+  function web(lv, k, top, gap, add) {
+    const cols = k - 1, us = cols === 2 ? [285, 560] : [250, 445, 640], id = [];
+    for (let c = 0; c < cols; c++) {
+      id.push([]);
+      for (let r = 0; r <= c; r++) {
+        const sw = { i: lv.switches.length, u: us[c], v: top + gap * (k - 1) / 2 + gap * (r - c / 2), outs: [], state: 0 };
+        lv.switches.push(sw); id[c].push(sw);
+      }
+    }
+    id.forEach(function (col, c) {
+      col.forEach(function (sw, r) {
+        [r, r + 1].forEach(function (q) {
+          const end = c + 1 < cols ? id[c + 1][q] : lv.stations[q];
+          sw.outs.push(add(curve([sw.u, sw.v], [end.u, end.v]), { sw: sw.i }, c + 1 < cols ? { sw: end.i } : { station: q }));
+        });
+      });
+    });
+    const f = id[0][0];
+    lv.start = add(measure([[-700, f.v], [0, f.v], [f.u, f.v]]), null, { sw: f.i });
+  }
+
+  // Чи можна звідси дістатись станції, не заїжджаючи на закриті колії.
+  core.leads = function (lv, to, st, closed) {
+    if (to.station !== undefined) return to.station === st;
+    return lv.switches[to.sw].outs.some(function (e) { return closed.indexOf(e) < 0 && core.leads(lv, lv.edges[e].to, st, closed); });
+  };
+  // Перелік ділянок від депо до станції; де стрілка вже веде правильно, лишаємо її.
+  core.wayTo = function (lv, st, closed) {
     const way = [lv.start];
     let to = lv.edges[lv.start].to;
     while (to.sw !== undefined) {
-      const s = lv.switches[to.sw], e = s.outs[st <= s.mid ? 0 : 1];
+      const s = lv.switches[to.sw], good = function (o) { return closed.indexOf(s.outs[o]) < 0 && core.leads(lv, lv.edges[s.outs[o]].to, st, closed); };
+      const e = s.outs[good(s.state) ? s.state : 1 - s.state];
       way.push(e);
       to = lv.edges[e].to;
     }
     return way;
   };
-  // Куди потяг приїде, якщо стрілок більше не чіпати.
-  core.goesTo = function (lv) {
+  // Куди потяг приїде, якщо стрілок більше не чіпати; -1 — упреться в закриту колію.
+  core.goesTo = function (lv, closed) {
     let to = lv.edges[lv.start].to;
-    while (to.sw !== undefined) { const s = lv.switches[to.sw]; to = lv.edges[s.outs[s.state]].to; }
+    while (to.sw !== undefined) { const s = lv.switches[to.sw], e = s.outs[s.state]; if (closed.indexOf(e) >= 0) return -1; to = lv.edges[e].to; }
     return to.station;
   };
 
@@ -174,7 +264,11 @@
     const r = { lv: lv, trip: 0, state: 'ready', route: [lv.start], s: 0, speed: 0, wrong: 0, t: 0, need: null };
     const base = core.HEAD + 700; // нуль — початок першої ділянки, вона починається за краєм
     r.s = base;
-    r.length = core.LOCO + core.WAGON * lv.wagons.length;
+    r.cars = 4; // скільки вагончиків їде мапою
+    r.length = core.LOCO + core.WAGON * r.cars;
+    r.closed = function () { return lv.closed[r.trip] || []; };
+    // Чи веде ця ділянка до потрібної станції.
+    r.good = function (e) { return r.closed().indexOf(e) < 0 && core.leads(lv, lv.edges[e].to, r.target(), r.closed()); };
     r.target = function () { return lv.trips[r.trip]; };
     const total = function () { return r.route.reduce(function (a, i) { return a + lv.edges[i].len; }, 0); };
     // Точка на пройденому шляху: s від початку першої ділянки.
@@ -203,10 +297,15 @@
     // Стрілки на правильному шляху, які зараз дивляться не туди (попереду потяга).
     r.wrongSwitches = function () {
       if (r.trip >= lv.trips.length) return [];
-      return core.wayTo(lv, r.target()).slice(1).map(function (e) { return lv.edges[e].from.sw; }).filter(function (i) {
-        const s = lv.switches[i];
-        return s.state !== (r.target() <= s.mid ? 0 : 1) && !r.busy(i);
-      });
+      const out = [];
+      let to = lv.edges[r.route[r.route.length - 1]].to;
+      while (to.sw !== undefined) {
+        const s = lv.switches[to.sw], ok = r.good(s.outs[s.state]);
+        if (!ok) out.push(s.i);
+        if (!ok && !r.good(s.outs[1 - s.state])) break; // уже на хибній колії
+        to = lv.edges[s.outs[ok ? s.state : 1 - s.state]].to;
+      }
+      return out;
     };
 
     // Повертає подію: null, 'block', 'arrive', 'wrong', 'wait', 'resume', 'home', 'done'.
@@ -217,7 +316,7 @@
       if (r.state === 'wait') {
         r.speed = 0;
         const s = lv.switches[r.need];
-        if (s.state === (r.target() <= s.mid ? 0 : 1)) { r.state = 'go'; r.t = 0; return 'resume'; }
+        if (r.good(s.outs[s.state])) { r.state = 'go'; r.t = 0; return 'resume'; }
         return null;
       }
       if (r.state === 'go') {
@@ -226,21 +325,18 @@
           const stop = startOf(r.route.length - 1) + b.s - 70;
           if (r.s + r.speed * dt >= stop) { r.s = stop; r.speed = 0; r.state = 'block'; r.t = 0; return 'block'; }
         }
+        // Закрита колія: стаємо перед знаком і здаємо назад.
+        if (r.closed().indexOf(last.i) >= 0) {
+          const stop = startOf(r.route.length - 1) + last.len / 2 - 44;
+          if (r.s + r.speed * dt >= stop) { r.s = stop; return astray(); }
+        }
         r.s += r.speed * dt;
         const end = total();
         if (r.s >= end) {
           if (last.to.sw !== undefined) { r.route.push(lv.switches[last.to.sw].outs[lv.switches[last.to.sw].state]); return null; }
           r.s = end; r.speed = 0; r.t = 0;
           if (last.to.station === r.target()) { r.state = 'arrive'; lv.stations[last.to.station].served = true; return 'arrive'; }
-          // Перша стрілка, що завела не туди.
-          const way = core.wayTo(lv, r.target());
-          let k = 1;
-          while (r.route[k] === way[k]) k++;
-          r.need = lv.edges[r.route[k]].from.sw;
-          r.backTo = startOf(k) - 46;
-          r.wrong++;
-          r.state = 'turn';
-          return 'wrong';
+          return astray();
         }
         return null;
       }
@@ -263,6 +359,17 @@
       }
       return null;
     };
+    // Перша стрілка, що завела не туди.
+    function astray() {
+      let k = 1;
+      while (r.good(r.route[k])) k++;
+      r.speed = 0; r.t = 0;
+      r.need = lv.edges[r.route[k]].from.sw;
+      r.backTo = startOf(k) - 46;
+      r.wrong++;
+      r.state = 'turn';
+      return 'wrong';
+    }
     function trim() { while (r.route.length > 1 && r.s < startOf(r.route.length - 1)) r.route.pop(); }
     r.leave = function () { if (r.state === 'arrive') { r.state = 'home'; r.t = 0; } };
     return r;

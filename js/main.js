@@ -3,7 +3,7 @@
   const core = root.core, audio = root.audio, art = root.art;
   if (!core || !audio || !art || !root.music) { if (root.fileLost) root.fileLost(); return; }
 
-  const KEY = 'rt_progress', SOUND = 'rt_sound';
+  const KEY = 'rt2_progress', SOUND = 'rt_sound';
   const PRAISE = ['Молодець!', 'Супер!', 'Чудово!', 'Так тримати!'];
   const THEMES = {
     meadow: { a: '#8fd36a', b: '#7cc65a', decor: ['🌳', '🌻', '🌷', '🐇', '🌲'], pond: '#6ec6f5' },
@@ -13,8 +13,6 @@
     night: { a: '#33467f', b: '#2b3b6e', decor: ['🌲', '🦉', '🍄', '🦔', '🌲'], pond: '#1d2f66', dark: true },
     candy: { a: '#ffc9de', b: '#ffb8d2', decor: ['🍭', '🧁', '🍩', '🍦', '🍬'], pond: '#c39bf0' }
   };
-  const COLOR_SAY = { red: 'Вези на червону станцію!', blue: 'Вези на синю станцію!', green: 'Вези на зелену станцію!', yellow: 'Вези на жовту станцію!', violet: 'Вези на фіолетову станцію!' };
-  const ANIMAL_SAY = { cow: 'Вези до корівки!', sheep: 'Вези до овечки!', pig: 'Вези до поросятка!', chicken: 'Вези до курочки!', rabbit: 'Вези до зайчика!' };
   const BLOCK = { cow: ['🐄', 'Корівка на рейках! Торкнись її!'], sheep: ['🐑', 'Овечка на рейках! Торкнись її!'], log: ['🪵', 'Колода на рейках! Прибери її!'] };
 
   const canvas = document.getElementById('game'), ctx = canvas.getContext('2d'), ground = document.createElement('canvas');
@@ -60,31 +58,30 @@
     run = core.createRun(lv);
     theme = THEMES[lv.theme];
     bits = []; smoke = []; floats = []; unload = null; helped = false;
-    build = { next: 0, items: lv.loose.map(function (w, i) { return { w: w, i: i, on: false, t: 0, shake: 0 }; }) };
+    build = { items: lv.loose.map(function (w, i) { return { w: w, i: i, on: false, slot: 0, t: 0, shake: 0 }; }) };
     paintGround();
     audio.playMusic(['rails', 'mountains', 'sea', 'city'][lv.n % 4]);
     setState('enter');
     audio.sfx('train');
     audio.speak(['Збери потяг!'], first === true);
-    audio.speak({ count: 'Постав вагончики по порядку!', word: 'Склади слово!', color: 'Збери вагончики за кольорами!' }[lv.build], true);
+    audio.speak({ seq: 'Постав вагончики по порядку!', gap: 'Ой! Цифра загубилась! Яка це цифра?', word: 'Склади слово!', weight: 'Порахуй...', pattern: 'Збери вагончики за кольорами!' }[lv.build], true);
   }
   function buttons() {
     $('go').hidden = !(state === 'run' && run.state === 'ready');
     $('next').hidden = !(state === 'gift' && stateT > 1.2);
   }
 
+  function example(g) { return lv.kind === 'minus' ? g.a + ' − ' + g.b : [g.a, g.b, g.c].filter(Boolean).join(' + '); }
   function clue() { return lv.stations[run.target()].sign; }
+  // Приклад із записаних частин; чого не начитано (понад десять), те видно на картці.
   function sayClue(queue) {
     const g = clue(), k = lv.kind;
-    if (k === 'color') audio.speak(COLOR_SAY[g.key], queue);
-    else if (k === 'animal') audio.speak(ANIMAL_SAY[g.key], queue);
-    else if (k === 'letter') audio.speak(['Вези на станцію...', g.key, g.key], queue);
-    else if (k === 'number') audio.speak(['Вези на станцію...', g.num + '!', g.num + '!'], queue);
-    else if (k === 'count') audio.speak('Порахуй і вези на цю станцію!', queue);
-    else if (k === 'first') audio.speak([wordKey(g.word), 'Яка перша літера?'], queue);
-    else audio.speak(['Скільки буде', g.a + ' плюс', g.b + '?'], queue);
+    if (k === 'tens') audio.speak('Порахуй і вези на цю станцію!', queue);
+    else if (k === 'next') audio.speak('Яка цифра йде далі?', queue);
+    else if (k === 'first') audio.speak([core.wordKey(g.word), 'Яка перша літера?'], queue);
+    else if (k === 'missing') audio.speak([core.wordKey(g.word), 'Склади слово з літер!'], queue);
+    else audio.speak(k === 'sum3' ? ['Скільки буде'] : ['Скільки буде', g.a + (k === 'minus' ? ' мінус' : ' плюс'), g.b + '?'], queue);
   }
-  const wordKey = function (w) { return w[0] + w.slice(1).toLowerCase() + '!'; };
   // Нову станцію називаємо, щойно стало тихо, а не поверх похвали.
   function startTrip() { helped = false; shownT = 0; setState('run'); sayClue(true); }
 
@@ -113,14 +110,13 @@
   function arrived() {
     const g = clue(), ok = !run.wrong && !helped;
     if (root.stats) {
-      const kind = { letter: 'letter', first: 'letter', number: 'number', count: 'number', sum: 'math', color: 'color' }[lv.kind];
-      const name = { red: 'червоний', blue: 'синій', green: 'зелений', yellow: 'жовтий', violet: 'фіолетовий' }[g.key];
-      if (kind && !(helped && !run.wrong)) root.stats.answer(kind, kind === 'math' ? g.a + ' + ' + g.b : name || g.key, ok);
+      const kind = { missing: 'letter', first: 'letter', tens: 'number', next: 'number' }[lv.kind] || 'math';
+      if (kind && !(helped && !run.wrong)) root.stats.answer(kind, kind === 'math' ? example(g) : g.key, ok);
     }
     progress.stars += run.wrong ? 1 : 2;
     audio.sfx('ding');
     audio.speak('Приїхали!');
-    unload = { n: 0, t: 1.1, st: lv.stations[run.target()], items: [] };
+    unload = { got: 0, need: lv.orders[run.trip], t: 0.9, st: lv.stations[run.target()], items: [], shake: 0, packs: [0, 0, 0, 0] };
     setState('unload');
   }
   function finishLevel() {
@@ -142,6 +138,7 @@
     idle = 0;
     if (state === 'build') { tapWagon(p); return; }
     if (state === 'party' || state === 'gift') { spark(p[0], p[1], 22, PARTY); audio.star(1 + Math.floor(Math.random() * 6)); if (state === 'party' && stateT > 1) audio.sfx('pop'); return; }
+    if (state === 'unload' && tapPack(p)) return;
     if (state !== 'run' && state !== 'unload') { spark(p[0], p[1], 6, GOLD); return; }
     const far = function (q) { return Math.hypot(q[0] - p[0], q[1] - p[1]); }, reach = Math.max(48, 34 / view.s);
     let best = null, bd = reach + 14;
@@ -153,7 +150,7 @@
     const st = lv.stations.filter(function (s) { return far(house(s)) < 62; })[0];
     if (st) { sayStation(st); st.hop = 0.5; return; }
     if (state === 'run' && run.state !== 'home' && far([card().x, card().y]) < 90) { sayClue(); return; }
-    for (let i = 0; i <= lv.wagons.length; i++) {
+    for (let i = 0; i <= run.cars; i++) {
       const q = place(i);
       if (far(P(q.u, q.v)) < 46) { if (run.state === 'ready') go(); else { audio.sfx('train'); puff(4); } return; }
     }
@@ -161,32 +158,80 @@
   }
   function sayStation(s) {
     const g = s.sign;
-    if (g.num) audio.speak(g.num + '!'); else if (g.text) audio.speak(g.key); else if (g.key === 'cow') audio.sfx('cow'); else if (g.key === 'sheep') audio.sfx('sheep'); else audio.sfx('pop');
+    if (g.num > 10) audio.sfx('pop'); else audio.speak(g.num ? g.num + '!' : g.key);
+  }
+  const same = function (a, b) { return a.text ? a.text === b.text : a.key === b.key; };
+  const chosen = function () { return build.items.filter(function (q) { return q.on; }); };
+  const weight = function () { return chosen().reduce(function (a, q) { return a + q.w.num; }, 0); };
+  // Перше порожнє місце; -1 — потяг зібрано.
+  function nextSlot() {
+    for (let i = 0; i < lv.wagons.length; i++) if (lv.given.indexOf(i) < 0 && !build.items.some(function (q) { return q.on && q.slot === i; })) return i;
+    return -1;
   }
   function tapWagon(p) {
-    const it = build.items.filter(function (q) { const a = loosePos(q); return !q.on && Math.abs(a[0] - p[0]) < 58 * a[2] && p[1] > a[1] - 100 * a[2] && p[1] < a[1] + 30 * a[2]; })[0];
+    if (build.doneT) return;
+    const it = build.items.filter(function (q) { const a = loosePos(q); return (!q.on || lv.total) && Math.abs(a[0] - p[0]) < 58 * a[2] && p[1] > a[1] - 100 * a[2] && p[1] < a[1] + 30 * a[2]; })[0];
     if (!it) { spark(p[0], p[1], 6, GOLD); return; }
-    // Дві однакові літери (МАМА) взаємозамінні: міняємо вагончики місцями разом із кольорами.
-    const want = lv.wagons[build.next], mine = lv.wagons[it.w];
-    if (it.w !== build.next && mine.text && mine.text === want.text) {
-      const other = build.items.filter(function (q) { return q.w === build.next; })[0], col = mine.color;
-      mine.color = want.color; want.color = col;
-      other.w = it.w; it.w = build.next;
-    }
-    if (it.w !== build.next) { it.shake = 0.5; audio.sfx('wrong'); return; }
+    if (lv.total) {
+      if (it.on) { unhitch(it); return; }
+      if (weight() + it.w.num > lv.total) { it.shake = 0.5; audio.sfx('wrong'); return; } // заважкий
+    } else if (!same(it.w, lv.wagons[nextSlot()])) { it.shake = 0.5; audio.sfx('wrong'); return; }
     hitch(it);
   }
+  function unhitch(it) {
+    const from = it.slot;
+    it.on = false;
+    chosen().forEach(function (q) { if (q.slot > from) q.slot--; });
+    audio.sfx('pop');
+  }
   function hitch(it) {
-    it.on = true; it.t = 0;
-    const w = lv.wagons[it.w];
-    build.next++;
+    const slot = lv.total ? chosen().length : nextSlot(), w = it.w;
+    it.on = true; it.t = 0; it.slot = slot;
+    if (!lv.total) w.color = lv.wagons[slot].color;
     audio.sfx('clank');
-    if (w.num) audio.speak(w.num + '!'); else if (w.text) audio.speak(w.text); else audio.star(build.next);
-    if (build.next === lv.wagons.length) {
-      if (lv.word) audio.speak(wordKey(lv.word[0]), true);
+    if (w.num && w.num < 11) audio.speak(w.num + '!'); else if (w.text && !w.num) audio.speak(w.text); else audio.star(1 + slot);
+    if (lv.total ? weight() === lv.total : nextSlot() < 0) {
+      if (lv.total) lv.wagons = chosen().sort(function (a, b) { return a.slot - b.slot; }).map(function (q) { return q.w; });
+      if (lv.word) audio.speak(core.wordKey(lv.word), true);
       audio.speak(PRAISE[lv.n % 4], true);
       build.doneT = t;
     }
+  }
+  // Що чіпляти далі (підказка рукою й самодопомога).
+  function helpItem() {
+    if (!lv.total) { const w = lv.wagons[nextSlot()]; return w && build.items.filter(function (q) { return !q.on && same(q.w, w); })[0]; }
+    const wrong = chosen().filter(function (q) { return lv.answer.indexOf(q.w.num) < 0; })[0];
+    return wrong || build.items.filter(function (q) { return !q.on && lv.answer.indexOf(q.w.num) >= 0; })[0];
+  }
+
+  // --- розвантаження: станція просить рівно стільки ящиків ---
+  const orderX = function () { return view.tall ? view.bw / 2 : 440; }; // лежачи — лівіше, щоб станцію було видно
+  function packAt(i) { // кнопки пачок унизу екрана
+    const w = Math.min(view.tall ? 150 : 138, (view.w - 40) / 4), x0 = orderX() - w * 1.5;
+    return [x0 + i * w, -view.oy + view.h - 78, w - 14];
+  }
+  function tapPack(p) {
+    for (let i = 0; i < 4; i++) {
+      const q = packAt(i);
+      if (Math.abs(p[0] - q[0]) < q[2] / 2 + 6 && Math.abs(p[1] - q[1]) < 62) { givePack(i); return true; }
+    }
+    return false;
+  }
+  function givePack(i) {
+    const size = core.PACKS[i];
+    if (unload.t > 0 || unload.end) return;
+    if (size > unload.need - unload.got) { unload.shake = 0.45; unload.bad = i; audio.sfx('wrong'); return; }
+    const q = place(1 + unload.items.length % run.cars), a = P(q.u, q.v);
+    unload.got += size;
+    unload.packs[i] = 0.3;
+    unload.items.push({ from: a, t: 0, size: size });
+    unload.t = 0.18;
+    idle = 0;
+    audio.star(1 + unload.items.length % 6);
+    if (unload.got < 11) audio.speak(unload.got + '!');
+    floats.push({ x: a[0], y: a[1] - 40, text: '+' + size, t: 0 });
+    unload.st.hop = 0.5;
+    if (unload.got === unload.need) unload.t = 0.7;
   }
 
   // --- час ---
@@ -203,7 +248,7 @@
     if (state === 'enter' && stateT > 1.6) setState('build');
     if (state === 'build') {
       build.items.forEach(function (it) { it.t += dt; if (it.shake > 0) it.shake -= dt; });
-      if (build.next < lv.wagons.length && idle > 13) { idle = 5; hitch(build.items.filter(function (q) { return q.w === build.next; })[0]); }
+      if (!build.doneT && idle > 18) { const h = helpItem(); idle = 8; if (h && h.on) unhitch(h); else if (h) hitch(h); }
       if (build.doneT && t - build.doneT > (lv.word ? 2.4 : 1.5)) { audio.sfx('train'); setState('depart'); }
     }
     if (state === 'depart' && stateT > 1.5) startTrip();
@@ -221,7 +266,7 @@
     if (was === 'ready') {
       if (audio.isSpeaking()) idle = 0; // думати починаємо, коли завдання дослухано
       // Не знає, що робити: рука покаже (див. hint), а згодом гра допоможе сама.
-      if (idle > 16) { const w = run.wrongSwitches()[0]; if (w !== undefined) { toggle(w); idle = 11; } else go(); }
+      if (idle > 20) { const w = run.wrongSwitches()[0]; if (w !== undefined) { toggle(w); idle = 11; } else go(); }
     } else if (was === 'wait' && run.t > 9) toggle(run.need);
     else if (was === 'block' && run.t > 10) clearBlock(run.block());
     const e = run.update(dt);
@@ -248,16 +293,11 @@
     unload.items.forEach(function (it) { it.t += dt; });
     if (run.state !== 'arrive') return;
     unload.t -= dt;
+    unload.shake = Math.max(0, unload.shake - dt);
+    unload.packs = unload.packs.map(function (x) { return Math.max(0, x - dt); });
     if (unload.t > 0) return;
-    if (unload.n < lv.wagons.length) {
-      const q = place(unload.n + 1), a = P(q.u, q.v);
-      unload.n++;
-      unload.items.push({ from: a, t: 0, i: unload.n });
-      unload.t = 0.72;
-      audio.star(unload.n);
-      audio.speak(unload.n + '!');
-      floats.push({ x: a[0], y: a[1] - 40, text: String(unload.n), t: 0 });
-      unload.st.hop = 0.5;
+    if (unload.got < unload.need) {
+      if (idle > 14) { givePack(core.PACKS.indexOf(core.bestPack(unload.need - unload.got))); idle = 11; }
     } else if (!unload.end) {
       unload.end = true;
       unload.t = 1.3;
@@ -288,14 +328,14 @@
   }
   // Збирання: паровоз ліворуч, вагончики за ним.
   function yard() {
-    const n = lv.wagons.length, wide = 200 + n * 112, s = Math.min(1.5, (view.w - 50) / wide), y = view.tall ? 430 : 262;
+    const n = lv.total ? Math.max(3, chosen().length) : lv.wagons.length, wide = 200 + n * 112, s = Math.min(1.5, (view.w - 50) / wide), y = view.tall ? 430 : 262;
     return { s: s, x: view.bw / 2 - wide * s / 2 + 92 * s, y: y };
   }
   function slotPos(i) { const q = yard(); return [q.x + (142 + i * 112) * q.s, q.y, q.s]; }
   function loosePos(it) {
     const n = build.items.length, s = Math.min(1.5, (view.w - 60) / (n * 122)), a = [view.bw / 2 + (it.i - (n - 1) / 2) * 124 * s, view.tall ? 690 : 468, s];
     if (!it.on) return a;
-    const b = slotPos(it.w), k = Math.min(1, it.t / 0.45), e = k * k * (3 - 2 * k);
+    const b = slotPos(it.slot), k = Math.min(1, it.t / 0.45), e = k * k * (3 - 2 * k);
     return [a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e - Math.sin(k * Math.PI) * 70, a[2] + (b[2] - a[2]) * e];
   }
 
@@ -359,7 +399,7 @@
         ctx.beginPath(); ctx.moveTo(-7, -8); ctx.lineTo(5, 0); ctx.lineTo(-7, 8); pen('rgba(255,255,255,.92)', 5);
         ctx.restore();
       }
-      if (e.to.sw === undefined) break;
+      if (e.to.sw === undefined || run.closed().indexOf(i) >= 0) break;
       const sw = lv.switches[e.to.sw];
       i = sw.outs[sw.state]; from = -30;
     }
@@ -377,19 +417,18 @@
       ctx.restore();
     });
   }
-  // Там, де рахують речі на табличці, потяг везе інші: щоб не рахувати не те.
-  function cargoNow() { return lv.cargo[(run.trip + (lv.kind === 'count' ? 5 : 0)) % lv.cargo.length]; }
+  function cargoNow() { return lv.cargo[run.trip % lv.cargo.length]; }
   function drawTrain() {
-    const cargo = cargoNow(), gone = state === 'unload' ? unload.n : run.state === 'home' ? 99 : 0;
-    for (let i = lv.wagons.length; i >= 0; i--) {
+    const cargo = cargoNow(), gone = run.state === 'home' || (state === 'unload' && unload.got === unload.need);
+    for (let i = run.cars; i >= 0; i--) {
       const q = place(i), p = P(q.u, q.v), shake = Math.abs(run.speed) > 20 ? Math.sin(t * 22 + i * 2) * 0.9 : 0;
       ctx.save(); ctx.translate(p[0], p[1] + shake); ctx.rotate(q.a + turn()); ctx.scale(BIG, BIG);
       if (i) { // зчіпка до сусіда попереду
         ctx.beginPath(); ctx.moveTo(24, 0); ctx.lineTo(42, 0); pen('#455a64', 7);
-        art.wagonTop(lv.wagons[i - 1].color);
+        art.wagonTop(lv.wagons[(i - 1) % lv.wagons.length].color);
       } else art.locoTop(lv.loco, t, theme.dark);
       ctx.restore();
-      if (i && i > gone) art.pic(cargo, p[0], p[1] + shake - 2, 38);
+      if (i && !gone) art.pic(cargo, p[0], p[1] + shake - 2, 38);
     }
   }
   function drawStations() {
@@ -412,25 +451,56 @@
       ctx.globalAlpha = 1;
     });
   }
-  // Куди веземо: табличка, як на станції, або завдання, яке до неї веде.
+  function drawClosed() {
+    if (state !== 'run' || run.trip >= lv.trips.length) return;
+    run.closed().forEach(function (i) {
+      const e = lv.edges[i], q = core.at(e, e.len / 2), p = P(q.u, q.v), k = Math.min(1, shownT * 3), wob = run.state === 'turn' && run.route[run.route.length - 1] === i ? Math.sin(t * 30) * 5 : 0;
+      ctx.save(); ctx.translate(p[0] + wob, p[1]); ctx.scale(k, k);
+      art.dot(0, 5, 31, 'rgba(0,0,0,.25)'); art.dot(0, 0, 31, '#fff'); art.dot(0, 0, 27, '#e53935'); art.box(-18, -6, 36, 12, 4, '#fff');
+      ctx.restore();
+    });
+  }
+  // Замовлення станції: число, шкала з десятками й пачки ящиків.
+  function drawOrder() {
+    if (unload.end && unload.t < 0.9) return;
+    const left = unload.need - unload.got, X = orderX(), y0 = -view.oy + view.h - 78, hw = Math.min(view.w / 2 - 12, view.tall ? 330 : 296), top = y0 - 190;
+    art.box(X - hw, top, hw * 2, 258, 28, 'rgba(255,255,255,.95)', '#ffb300', 6);
+    art.pic(cargoNow(), X - hw + 48, top + 40, 46);
+    art.text(unload.got + ' / ' + unload.need, X + 14, top + 42, 50, left ? '#1d3557' : '#2e7d32');
+    const cols = Math.min(25, unload.need), rows = Math.ceil(unload.need / 25), cell = (hw * 2 - 50) / 25;
+    for (let i = 0; i < unload.need; i++) { // десятки трохи відділені
+      const c = i % 25, x = X - (cols - 1) / 2 * cell + c * cell, y = top + 86 + Math.floor(i / 25) * 22 - (rows - 1) * 3;
+      art.dot(x, y, cell * 0.38, i < unload.got ? (Math.floor(i / 10) % 2 ? '#fb8c00' : '#43a047') : '#dfe6ec');
+    }
+    core.PACKS.forEach(function (n, i) {
+      const q = packAt(i), can = n <= left, best = can && idle > 8 && n === core.bestPack(left), grow = 1 + unload.packs[i] * 0.5 + (best ? Math.abs(Math.sin(t * 5)) * 0.08 : 0);
+      ctx.save(); ctx.translate(q[0] + (unload.bad === i ? Math.sin(unload.shake * 45) * 7 : 0), q[1] + 4); ctx.scale(grow, grow); ctx.globalAlpha = can ? 1 : 0.4;
+      art.box(-q[2] / 2, -44, q[2], 88, 16, '#d7a15f', best ? '#ffd000' : '#8d5a2e', best ? 8 : 5);
+      ctx.beginPath(); ctx.moveTo(-q[2] / 2 + 4, -24); ctx.lineTo(q[2] / 2 - 4, -24); ctx.moveTo(-q[2] / 2 + 4, 24); ctx.lineTo(q[2] / 2 - 4, 24); pen('rgba(110,65,25,.4)', 4);
+      art.text(String(n), 0, 3, 50, '#fff', '#6d4322');
+      ctx.restore();
+    });
+    ctx.globalAlpha = 1;
+  }
+  // Завдання рейсу: відповідь написано на станції.
   function drawCard() {
     if (run.trip >= lv.trips.length || run.state === 'home') return;
-    const q = card(), g = clue(), k = Math.min(1, shownT * 3), wide = lv.kind === 'count' ? 176 : lv.kind === 'sum' ? 170 : lv.kind === 'first' ? 130 + g.word.length * 24 : 150;
-    ctx.save(); ctx.translate(q.x, q.y); ctx.scale(k * (1 + Math.max(0, 0.5 - shownT) * 0.3), k);
+    const q = card(), g = clue(), K = lv.kind, k = Math.min(1, shownT * 3);
+    const str = K === 'next' ? g.row.join(', ') + ', ?' : g.word ? '' : K === 'tens' ? '' : example(g);
+    const wide = K === 'tens' ? 214 : g.word ? 84 + g.word[0].length * 28 : Math.max(150, str.length * (K === 'next' ? 17 : 24) + 34), x = Math.max(q.x, -view.ox + wide / 2 + 10 + (view.tall ? 0 : q.x - 92 + view.ox));
+    ctx.save(); ctx.translate(x, q.y); ctx.scale(k * (1 + Math.max(0, 0.5 - shownT) * 0.3), k);
     art.box(-wide / 2, -52, wide, 104, 24, '#fff', '#ffb300', 6);
-    if (lv.kind === 'count') {
-      const n = g.num, cols = n > 4 ? 3 : 2, size = n > 6 ? 27 : 36, rows = Math.ceil(n / cols), c = lv.cargo[run.trip % lv.cargo.length];
-      if (n < 4) for (let i = 0; i < n; i++) art.pic(c, (i - (n - 1) / 2) * 50, 2, 44);
-      else for (let i = 0; i < n; i++) art.pic(c, (i % cols - (cols - 1) / 2) * 50, (Math.floor(i / cols) - (rows - 1) / 2) * (size + 5) + 2, size);
-    } else if (lv.kind === 'sum') art.text(g.a + ' + ' + g.b, 0, 3, 48, '#1d3557');
-    else if (lv.kind === 'first') { art.pic(g.pic, -wide / 2 + 42, 3, 58); art.text('?', -wide / 2 + 92, 3, 48, '#fb8c00'); art.text(g.word.slice(1), -wide / 2 + 110 + (g.word.length - 1) * 12, 4, 32, '#78909c'); }
-    else {
-      ctx.beginPath(); ctx.moveTo(-58, 0); ctx.lineTo(-30, 0); ctx.moveTo(-40, -11); ctx.lineTo(-28, 0); ctx.lineTo(-40, 11); pen('#90a4ae', 7);
-      ctx.save(); ctx.translate(26, 8); ctx.scale(0.86, 0.86); art.station({ sign: g }, t, false, true); ctx.restore();
-    }
+    if (K === 'tens') { // десятки — великі ящики, одиниці — окремо
+      const tens = Math.floor(g.num / 10), ones = g.num % 10;
+      for (let i = 0; i < tens; i++) { const bx = -96 + (i % 3) * 38, by = tens > 3 ? -44 + Math.floor(i / 3) * 44 : -20; art.box(bx, by, 34, 40, 6, '#d7a15f', '#8d5a2e', 3); art.text('10', bx + 17, by + 21, 20, '#fff', '#6d4322'); }
+      for (let i = 0; i < ones; i++) art.pic(lv.cargo[4], 36 + (i % 3) * 27, -28 + Math.floor(i / 3) * 28, 25);
+    } else if (g.word) {
+      art.pic(g.pic, -wide / 2 + 42, 3, 54);
+      g.word[0].split('').forEach(function (c, i) { art.text(i === g.at ? '?' : c, -wide / 2 + 88 + i * 28, 4, 34, i === g.at ? '#fb8c00' : '#78909c'); });
+    } else art.text(str, 0, 3, K === 'next' ? 34 : 46, '#1d3557');
     ctx.restore();
     // скільки станцій лишилось
-    lv.trips.forEach(function (_, i) { art.dot(q.x + (i - (lv.trips.length - 1) / 2) * 20, q.y + 68, 7, i < run.trip ? '#43a047' : i === run.trip ? '#ffb300' : 'rgba(255,255,255,.75)'); });
+    lv.trips.forEach(function (_, i) { art.dot(x + (i - (lv.trips.length - 1) / 2) * 20, q.y + 68, 7, i < run.trip ? '#43a047' : i === run.trip ? '#ffb300' : 'rgba(255,255,255,.75)'); });
   }
 
   function hand(x, y) { ctx.font = '62px system-ui'; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillStyle = '#000'; ctx.fillText('👆', x - 22, y + 2 + Math.abs(Math.sin(t * 4)) * 12); }
@@ -438,7 +508,7 @@
     if (state !== 'run') return;
     if (run.state === 'wait') { const p = button(lv.switches[run.need]); halo(p); hand(p[0], p[1]); return; }
     if (run.state === 'block' && run.t > 1.4) { const b = run.block(), q = core.at(lv.edges[b.edge], b.s), p = P(q.u, q.v); hand(p[0], p[1]); return; }
-    if (run.state === 'ready' && idle > (lv.n < 3 ? 5 : 8)) {
+    if (run.state === 'ready' && idle > 12) {
       const w = run.wrongSwitches()[0];
       if (w === undefined) return;
       helped = true; // рука показала — у «вивчене» не пишемо
@@ -468,32 +538,41 @@
       ctx.fillStyle = '#8d5a2e'; for (let x = X; x < X + view.w + 40; x += 44) ctx.fillRect(x, r[0] + 1, 26, 13);
       ctx.fillStyle = '#90a4ae'; ctx.fillRect(X, r[0] - 3, view.w, 8);
     });
-    lv.wagons.forEach(function (w, i) { // куди чіпляти
-      const p = slotPos(i);
-      if (i < build.next) return;
-      const easy = lv.build !== 'count' || lv.n < 6;
-      ctx.save(); ctx.translate(p[0], p[1]); ctx.scale(p[2], p[2]);
-      if (i === build.next) { const g = 1 + Math.sin(t * 6) * 0.04; ctx.translate(0, -40); ctx.scale(g, g); ctx.translate(0, 40); }
-      art.wagonSide({ text: w.text && (easy ? w.text : i ? '?' : w.text), ghostColor: lv.build === 'color' ? w.color : i === build.next ? '#fb8c00' : null }, 0, true);
+    const nx = lv.total ? -1 : nextSlot();
+    if (!lv.total) lv.wagons.forEach(function (w, i) { // куди чіпляти
+      const p = slotPos(i), fixed = lv.given.indexOf(i) >= 0;
+      if (!fixed && build.items.some(function (q) { return q.on && q.slot === i; })) return;
+      ctx.save(); ctx.translate(p[0] - (fixed ? away : 0), p[1]); ctx.scale(p[2], p[2]);
+      if (fixed) art.wagonSide(w, away / 20, false, w.text && w.text.length > 1 ? 28 : 36);
+      else {
+        if (i === nx) { const g = 1 + Math.sin(t * 6) * 0.04; ctx.translate(0, -40); ctx.scale(g, g); ctx.translate(0, 40); }
+        art.wagonSide({ text: '?', ghostColor: i === nx ? '#fb8c00' : null }, 0, true);
+      }
       ctx.restore();
     });
+    else if (state !== 'depart') { // вага: скільки причепили з потрібного
+      const w = weight(), ok = w === lv.total, y = view.tall ? 190 : 78;
+      art.box(view.bw / 2 - 150, y - 48, 300, 96, 24, '#fff', ok ? '#43a047' : '#ffb300', 6);
+      art.text((chosen().map(function (q) { return q.w.num; }).join(' + ') || '?') + ' = ' + lv.total, view.bw / 2, y + 3, chosen().length > 2 ? 40 : 50, ok ? '#2e7d32' : '#1d3557');
+    }
     const spin = state === 'depart' ? away / 20 : 0;
     ctx.save(); ctx.translate(q.x - away, q.y); ctx.scale(q.s, q.s); art.locoSide(lv.loco, spin, t); ctx.restore();
     if (lv.loco.shape === 'steam') for (let i = 0; i < 3; i++) { const k = (t * 0.6 + i / 3) % 1; art.dot(q.x - away - 42 * q.s + Math.sin(t * 2 + i) * 8, q.y - (106 + k * 70) * q.s, (7 + k * 15) * q.s, 'rgba(255,255,255,' + 0.8 * (1 - k) + ')'); }
     build.items.forEach(function (it) {
       const p = loosePos(it);
+      if (!it.on && state === 'depart') return; // зайві лишаються в депо
       ctx.save(); ctx.translate(p[0] - (it.on ? away : 0) + (it.shake > 0 ? Math.sin(it.shake * 50) * 8 : 0), p[1] - (it.on ? 0 : Math.abs(Math.sin(t * 2.4 + it.i)) * 4)); ctx.scale(p[2], p[2]);
-      art.wagonSide(lv.wagons[it.w], spin, false, lv.wagons[it.w].text && lv.wagons[it.w].text.length > 1 ? 28 : 36);
+      art.wagonSide(it.w, spin, false, it.w.text && it.w.text.length > 1 ? 28 : 36);
       ctx.restore();
     });
     if (lv.word) art.pic(lv.word[1], view.bw / 2, view.tall ? 190 : 74, view.tall ? 120 : 92);
     if (state === 'enter') {
       const a = view.tall ? 120 : 60;
-      if (!lv.word) art.text('Рівень ' + (lv.n + 1), view.bw / 2, a, 62, '#fff', '#1d6fb8');
+      if (!lv.word && !lv.total) art.text('Рівень ' + (lv.n + 1), view.bw / 2, a, 62, '#fff', '#1d6fb8');
       else art.text('Рівень ' + (lv.n + 1), view.bw / 2, view.tall ? 80 : 322, 46, '#fff', '#1d6fb8');
-    } else if (state === 'build' && build.next < lv.wagons.length && idle > (lv.n < 4 ? 2.5 : 6)) {
-      const p = loosePos(build.items.filter(function (z) { return z.w === build.next; })[0]);
-      hand(p[0], p[1] - 44 * p[2]);
+    } else if (state === 'build' && !build.doneT && idle > 11) {
+      const h = helpItem(), p = h && loosePos(h);
+      if (p) hand(p[0], p[1] - 44 * p[2]);
     }
   }
   function giftDraw() {
@@ -517,15 +596,17 @@
     if (state !== 'party') routeLights();
     drawStations();
     drawTrain();
+    drawClosed();
     drawBlocks();
     drawSwitches();
     smoke.forEach(function (b) { ctx.globalAlpha = Math.min(0.75, b.life); art.dot(b.x, b.y, b.r, '#fff'); });
     ctx.globalAlpha = 1;
     if (unload) unload.items.forEach(function (it) { // вантаж стрибає на станцію
       const k = Math.min(1, it.t / 0.6), h = house(unload.st);
-      if (k < 1) art.pic(cargoNow(), it.from[0] + (h[0] - it.from[0]) * k, it.from[1] + (h[1] - it.from[1]) * k - Math.sin(k * Math.PI) * 80, 36);
+      if (k < 1) art.pic(it.size > 1 ? '📦' : cargoNow(), it.from[0] + (h[0] - it.from[0]) * k, it.from[1] + (h[1] - it.from[1]) * k - Math.sin(k * Math.PI) * 80, 36);
     });
     if (state === 'run') drawCard();
+    if (state === 'unload') drawOrder();
     hint();
     floats.forEach(function (f) { ctx.globalAlpha = Math.min(1, (1.2 - f.t) * 2); art.text(f.text, f.x, f.y - f.t * 40, 64, '#ff8c1a', '#fff'); ctx.globalAlpha = 1; });
     if (state === 'party') art.text('🏆', view.bw / 2, view.bh / 2 - 20, 110 + Math.sin(t * 4) * 6, '#000');
@@ -593,6 +674,6 @@
   requestAnimationFrame(frame);
   root.main = {
     update: update,
-    peek: function () { return { state: state, lv: lv, run: run, build: build, view: view, idle: idle, helped: helped, progress: progress, P: P, button: button, house: house, loosePos: loosePos, card: card, place: place }; }
+    peek: function () { return { state: state, lv: lv, run: run, build: build, view: view, idle: idle, helped: helped, progress: progress, P: P, button: button, house: house, loosePos: loosePos, card: card, place: place, packAt: packAt, unload: unload, helpItem: build && helpItem }; }
   };
 })(window.RG = window.RG || {});
