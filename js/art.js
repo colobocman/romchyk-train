@@ -20,6 +20,50 @@
   art.pic = function (str, x, y, size) { c.font = size + 'px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#000'; c.fillText(str, x, y); };
   art.star = function (x, y, r) { c.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? r * 0.48 : r; c.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } c.closePath(); };
 
+  // Звірок спереду: стоїть у (0, 0), заввишки близько 100. Тіло, вуха й очі свої в кожного.
+  // o: blink — очі заплющені, happy — радіє, arm 0…1 — лапки вгору, look — куди дивиться.
+  const oval = function (x, y, rx, ry, color, rot) { c.beginPath(); c.ellipse(x, y, rx, ry, rot || 0, 0, 7); c.fillStyle = color; c.fill(); };
+  const spike = function (x, y, w, h, color) { c.beginPath(); c.moveTo(x - w, y); c.lineTo(x, y - h); c.lineTo(x + w, y); c.closePath(); c.fillStyle = color; c.fill(); };
+  const arc = function (x, y, r, from, to, w, color) { c.beginPath(); c.arc(x, y, r, from, to); c.strokeStyle = color; c.lineWidth = w; c.lineCap = 'round'; c.stroke(); };
+  const EARS = {
+    long: function (k) { [-1, 1].forEach(function (d) { oval(d * 15, -106, 9, 28, k.body, d * 0.14); oval(d * 15, -104, 4.5, 19, k.belly, d * 0.14); }); },
+    round: function (k) { [-1, 1].forEach(function (d) { oval(d * 27, -84, 13, 13, k.body); oval(d * 27, -84, 7, 7, k.belly); }); },
+    point: function (k) { [-1, 1].forEach(function (d) { c.save(); c.translate(d * 22, -76); c.rotate(d * 0.25); spike(0, 0, 13, 30, k.body); spike(0, -3, 7, 17, k.belly); c.restore(); }); },
+    side: function (k) { [-1, 1].forEach(function (d) { oval(d * 38, -60, 12, 13, k.body); oval(d * 38, -60, 6, 7, k.belly); }); },
+    horns: function (k) { [-1, 1].forEach(function (d) { c.beginPath(); c.moveTo(d * 12, -84); c.lineTo(d * 20, -108); c.strokeStyle = k.body; c.lineWidth = 5; c.lineCap = 'round'; c.stroke(); art.dot(d * 20, -110, 7, k.nose); }); },
+    tuft: function (k) { [-0.5, 0, 0.5].forEach(function (a) { oval(a * 18, -94, 4, 11, k.body, a); }); },
+    bulbs: function (k) { [-1, 1].forEach(function (d) { oval(d * 17, -84, 15, 15, k.body); }); },
+    spikes: function (k) { c.beginPath(); for (let i = 0; i <= 18; i++) { const a = Math.PI * (1 + i / 18), r = i % 2 ? 58 : 44; c.lineTo(Math.cos(a) * r * 0.95, -44 + Math.sin(a) * r); } c.lineTo(42, -14); c.lineTo(-42, -14); c.closePath(); c.fillStyle = k.nose; c.fill(); }
+  };
+  art.critter = function (k, o) {
+    const up = k.ears === 'bulbs' ? 26 : 0, eye = k.eye || 9.5;
+    oval(0, o.lift || 0, 40 - (o.lift || 0) * 0.3, 8, 'rgba(0,0,0,.16)'); // тінь лишається на землі
+    if (k.ears) EARS[k.ears](k);
+    if (k.legs) [-27, -9, 9, 27].forEach(function (x, i) { oval(x, -8 + Math.sin(o.t * 3 + i) * 1.5, 10, 13, k.body); });
+    else [-1, 1].forEach(function (d) { oval(d * 17, -4, 13, 7, k.foot || k.body); });
+    if (k.tail) { c.save(); c.translate(32, -18); c.rotate(-0.5 + Math.sin(o.t * (o.happy ? 14 : 3)) * 0.18); oval(16, -10, 11, 24, k.body, 0.7); oval(26, -22, 7, 9, k.belly, 0.7); c.restore(); }
+    oval(0, -46, 38, 43, k.body);
+    oval(0, -30, 25, 25, k.belly);
+    [-1, 1].forEach(function (d) { // лапки, а в краба — клешні
+      c.save(); c.translate(d * 33, -46); c.rotate(-d * (0.35 + o.arm * 1.9 + (o.happy ? Math.sin(o.t * 16) * 0.25 : 0)));
+      oval(d * 2, 13, 8, 17, k.arm || k.body);
+      if (k.claws) { art.dot(d * 2, 32, 13, k.body); spike(d * 2, 48, 5, 14, k.belly); }
+      c.restore();
+    });
+    [-1, 1].forEach(function (d) {
+      const x = d * (up ? 17 : 14), y = -58 - up;
+      if (o.happy) arc(x, y + 3, 7, Math.PI * 1.1, Math.PI * 1.9, 4, '#263238');
+      else if (o.blink) arc(x, y - 3, 7, Math.PI * 0.15, Math.PI * 0.85, 4, '#263238');
+      else { art.dot(x, y, eye, '#fff'); art.dot(x + o.look[0] * 3, y + o.look[1] * 3, eye * 0.58, '#263238'); art.dot(x + o.look[0] * 3 - 2, y + o.look[1] * 3 - 2, eye * 0.2, '#fff'); }
+      oval(d * 25, -44, 6, 4, 'rgba(255,110,130,.5)');
+    });
+    if (k.beak) { spike(0, -51, 8, 0, k.beak); c.beginPath(); c.moveTo(-9, -50); c.lineTo(9, -50); c.lineTo(0, -38); c.closePath(); c.fillStyle = k.beak; c.fill(); }
+    else {
+      if (k.nose && !k.legs) oval(0, -49, 5, 3.6, k.ears === 'spikes' || k.ears === 'horns' ? '#263238' : k.nose);
+      if (o.happy) { c.beginPath(); c.arc(0, -43, 9, 0, Math.PI); c.closePath(); c.fillStyle = '#8e2430'; c.fill(); } else arc(0, -47, 8, Math.PI * 0.2, Math.PI * 0.8, 3, '#263238');
+    }
+  };
+
   // Колія: дошка з двома жолобками, як у дерев'яної залізниці.
   function path(pts, off) {
     c.beginPath();

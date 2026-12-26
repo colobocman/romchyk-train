@@ -17,6 +17,25 @@
     sea: { heap: '#e6c36a', heapPic: '🐚', a: '#4db6e2', b: '#3fa6d4', decor: ['🐠', '🐙', '🐚', '🐡', '🦀'], pond: '#2b86b5', bird: '🐬' },
     space: { heap: '#9e9e9e', heapPic: '⭐', a: '#2c2456', b: '#251d49', decor: ['🪐', '⭐', '👽', '🛸', '🌙'], pond: '#4a4080', dark: true, bird: '👾' }
   };
+  // Передня сцена в депо: рослини свого світу, який малюнок на землі й двоє звірків.
+  const PET = {
+    bunny: { ears: 'long', body: '#b0bec5', belly: '#fce4ec', nose: '#ec407a' }, chick: { ears: 'tuft', body: '#ffd54f', belly: '#fff3c4', beak: '#fb8c00', foot: '#fb8c00' },
+    hedgehog: { ears: 'spikes', body: '#e0b58a', belly: '#fbe6cf', nose: '#795548' }, fox: { ears: 'point', tail: true, body: '#f4792b', belly: '#fff3e0', nose: '#263238' },
+    penguin: { body: '#37506b', belly: '#ffffff', beak: '#ffa000', foot: '#ffa000' }, bear: { ears: 'round', body: '#f7fbff', belly: '#cfe3f2', nose: '#37474f' },
+    crab: { claws: true, legs: true, body: '#ef5350', belly: '#ffab91' }, gull: { body: '#ffffff', belly: '#eceff1', arm: '#90a4ae', beak: '#ffb300', foot: '#ffb300' },
+    owl: { ears: 'point', eye: 13, body: '#a1745a', belly: '#f0d9b5', beak: '#ffa726', foot: '#ffa726' }, kitty: { ears: 'point', tail: true, body: '#f48fb1', belly: '#fff0f6', nose: '#ad1457' },
+    mint: { ears: 'round', body: '#80cbc4', belly: '#e0f7f4', nose: '#00695c' }, monkey: { ears: 'side', body: '#8d6040', belly: '#f3d0a8', nose: '#5d4037' },
+    frog: { ears: 'bulbs', body: '#7ccf3c', belly: '#eaffc9' }, cat: { ears: 'point', tail: true, body: '#ffa94d', belly: '#fff4e0', nose: '#d84315' },
+    pup: { ears: 'side', tail: true, body: '#bcaaa4', belly: '#ffffff', nose: '#263238' }, octopus: { legs: true, body: '#ab6fd8', belly: '#e6ccf7' },
+    alien: { ears: 'horns', body: '#8bdc65', belly: '#e2ffd2', nose: '#ffeb3b', eye: 12 }, star: { ears: 'horns', body: '#ff9ed2', belly: '#ffe3f3', nose: '#80deea' }
+  };
+  const SCENE = {
+    meadow: { front: ['🌷', '🌻', '🌼'], floor: 'grass', color: '#5fae45', pets: ['bunny', 'chick'] }, autumn: { front: ['🍄', '🎃', '🍁'], floor: 'grass', color: '#b9852f', pets: ['fox', 'hedgehog'] },
+    winter: { front: ['⛄', '🌲', '🎄'], floor: 'snow', color: '#ffffff', pets: ['penguin', 'bear'] }, beach: { front: ['🌴', '🐚', '⛱️'], floor: 'dots', color: '#d9b75f', pets: ['crab', 'gull'] },
+    night: { front: ['🌲', '🍄', '🌲'], floor: 'grass', color: '#4d62a3', pets: ['owl', 'hedgehog'] }, candy: { front: ['🍭', '🧁', '🍩'], floor: 'sweets', color: '', pets: ['kitty', 'mint'] },
+    jungle: { front: ['🌴', '🌺', '🌿'], floor: 'grass', color: '#378a3c', pets: ['monkey', 'frog'] }, city: { front: ['🌳', '🌷', '🌳'], floor: 'grass', color: '#98b08f', pets: ['cat', 'pup'] },
+    sea: { front: ['🐚', '🌿', '🐚'], floor: 'waves', color: 'rgba(255,255,255,.45)', pets: ['octopus', 'crab'] }, space: { front: ['🪐', '⭐', '🌙'], floor: 'holes', color: '#3d3473', pets: ['alien', 'star'] }
+  };
   const BLOCK = {
     cow: ['🐄', 'Корівка на рейках! Торкнись її!'], sheep: ['🐑', 'Овечка на рейках! Торкнись її!'], log: ['🪵', 'Колода на рейках! Прибери її!'],
     light: ['', 'Червоне світло! Торкнись, щоб засвітити зелене!'], heap: ['', 'Ой, замело колію! Торкайся й розчищай!'], bridge: ['', 'Міст піднято! Торкнись, щоб опустити!']
@@ -24,7 +43,7 @@
   // Кульки на фініші: колір і завдання.
   const BALLOONS = [['#e53935', 'Знайди червону кульку!'], ['#1e88e5', 'Знайди синю кульку!'], ['#43a047', 'Знайди зелену кульку!'], ['#fdd835', 'Знайди жовту кульку!'], ['#ec5fa0', 'Знайди рожеву кульку!'], ['#8e24aa', 'Знайди фіолетову кульку!']];
 
-  const canvas = document.getElementById('game'), ctx = canvas.getContext('2d'), ground = document.createElement('canvas');
+  const canvas = document.getElementById('game'), ctx = canvas.getContext('2d'), ground = document.createElement('canvas'), scene = document.createElement('canvas');
   const $ = function (id) { return document.getElementById(id); };
   let store = null;
   try { store = window.localStorage; } catch (e) { /* приватний режим */ }
@@ -38,14 +57,14 @@
   // «додому» — самі поїздки мапою, без інших екранів.
   let state = 'menu';
   let t = 0, stateT = 0, idle = 0, lv = null, run = null, theme = THEMES.meadow, view = null;
-  let build = null, ask = null, give = null, fin = null, load = null, bits = [], smoke = [], floats = [], updateReady = false, chug = 0, shownT = 0, stars = [], misses = 0; // misses — промахи й підказки за рівень
+  let build = null, ask = null, give = null, fin = null, load = null, bits = [], smoke = [], floats = [], updateReady = false, chug = 0, shownT = 0, petT = [-9, -9], stars = [], misses = 0; // misses — промахи й підказки за рівень
 
   function resize() {
     const w = window.innerWidth, h = window.innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 2), tall = h > w;
     canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
     const bw = tall ? core.W : core.L, bh = tall ? core.L : core.W, s = Math.min(w / bw, h / bh);
     view = { sw: w, sh: h, top: $('safe').offsetHeight / s, right: $('safe').offsetWidth / s, /* смуги з вирізом камери */ tall: tall, s: s, k: s * dpr, w: w / s, h: h / s, ox: (w / s - bw) / 2, oy: (h / s - bh) / 2, bw: bw, bh: bh };
-    if (lv) paintGround();
+    if (lv) { paintGround(); paintScene(); }
   }
   // Дошка → екран: на вертикальному екрані потяг їде знизу вгору.
   const P = function (u, v) { return view.tall ? [v, core.L - u] : [u, v]; };
@@ -98,6 +117,7 @@
     theme = THEMES[lv.theme];
     build = lv.build ? { items: lv.loose.map(function (w, i) { return { w: w, i: i, on: false, slot: 0, t: 0, shake: 0 }; }) } : null;
     paintGround();
+    paintScene();
     audio.playMusic(['rails', 'mountains', 'sea', 'city'][lv.n % 4]);
     audio.sfx('train');
     if (first !== true) audio.speak(pick('Новий рівень!', 'Їдемо далі!'));
@@ -518,6 +538,10 @@
     spark(p[0], p[1], 6, GOLD);
   }
   function tapAsk(p) {
+    for (let i = 0; i < 2; i++) { // звірок підстрибує, а завдання чекає
+      const a = petPos(i);
+      if (Math.abs(p[0] - a[0]) < 62 * a[2] && p[1] < a[1] + 14 && p[1] > a[1] - 118 * a[2]) { if (t - petT[i] > 0.4) { petT[i] = t; audio.sfx('pop'); spark(a[0], a[1] - 80 * a[2], 8, GOLD); } return; }
+    }
     if (ask.doneT) { spark(p[0], p[1], 10, PARTY); return; }
     for (let i = 0; i < ask.q.options.length; i++) {
       const o = optionPos(i);
@@ -977,10 +1001,53 @@
       ctx.lineTo(X + view.w + 30, Y + view.h); ctx.fill();
     });
   }
+  // --- передня сцена ---
+  // Усе нерухоме малюємо раз на рівень; від рейок і до низу екрана.
+  function paintScene() {
+    const X = -view.ox, W = view.w, low = (view.tall ? 480 : 322) + 14, H = view.h - view.oy - low, q = SCENE[lv.theme], g = scene.getContext('2d');
+    scene.width = canvas.width; scene.height = Math.max(1, Math.round(H * view.k));
+    g.setTransform(view.k, 0, 0, view.k, view.ox * view.k, -low * view.k);
+    const rnd = core.random(lv.n + 77), bank = function (y, wave, color) {
+      g.fillStyle = color; g.beginPath(); g.moveTo(X, low + H);
+      for (let x = X; x <= X + W + 20; x += 20) g.lineTo(x, y + Math.sin(x * 0.011 + lv.n + wave) * 14 + Math.sin(x * 0.023 + wave) * 6);
+      g.lineTo(X + W + 20, low + H); g.fill();
+    };
+    bank(low + H * 0.36, 1, theme.b);
+    bank(low + H * 0.74, 4, theme.dark ? 'rgba(0,0,0,.16)' : 'rgba(255,255,255,.2)');
+    g.lineCap = 'round';
+    for (let i = 0, n = Math.round(W * H / 9000); i < n; i++) {
+      const x = X + rnd() * W, y = low + 16 + rnd() * (H - 20), k = 0.7 + rnd() * 0.6;
+      g.strokeStyle = g.fillStyle = q.color; g.lineWidth = 4 * k;
+      if (q.floor === 'grass') { g.beginPath(); [-1, 0, 1].forEach(function (d) { g.moveTo(x + d * 4 * k, y); g.quadraticCurveTo(x + d * 5 * k, y - 8 * k, x + d * 10 * k, y - (d ? 12 : 17) * k); }); g.stroke(); }
+      else if (q.floor === 'waves') { g.beginPath(); g.arc(x, y, 12 * k, 0.25 * Math.PI, 0.75 * Math.PI); g.arc(x + 17 * k, y, 12 * k, 0.75 * Math.PI, 0.25 * Math.PI, true); g.stroke(); }
+      else if (q.floor === 'sweets') { g.strokeStyle = ['#ff6fa5', '#ffffff', '#b388ff', '#ffd54f', '#4dd0e1'][i % 5]; g.lineWidth = 6 * k; const a = rnd() * 3; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * 11 * k, y + Math.sin(a) * 11 * k); g.stroke(); }
+      else { const r = { snow: [26, 8], dots: [4, 3], holes: [24, 9] }[q.floor]; g.beginPath(); g.ellipse(x, y, r[0] * k, r[1] * k, 0, 0, 7); g.fill(); }
+    }
+    // Рослини: дрібніші далі, більші ближче; посередині — кнопки, там порожньо.
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#000';
+    (view.tall ? [[0.07, 0.17, 50], [0.93, 0.2, 54], [0.5, 0.86, 58], [0.04, 0.95, 92], [0.95, 0.93, 92]] : [[0.05, 0.24, 48], [0.95, 0.26, 50], [0.03, 0.84, 88], [0.97, 0.82, 88]]).forEach(function (a, i) {
+      g.font = a[2] + 'px system-ui'; g.fillText(q.front[(i + (i > 1 ? 1 : 0)) % 3], X + W * a[0], low + H * a[1]);
+    });
+  }
+  function petPos(i) {
+    if (view.tall) return [view.bw / 2 + (i ? 1 : -1) * 132, 955 + (i ? 12 : 0) + view.oy * 0.4, 1.15];
+    return [view.bw / 2 + (i ? 1 : -1) * Math.min(390, view.w / 2 - 120), 530 + view.oy * 0.4, 1.1];
+  }
+  function drawPets() {
+    SCENE[lv.theme].pets.forEach(function (id, i) {
+      const a = petPos(i), won = ask.doneT > 0, mine = t - petT[i], jump = mine < 0.6 ? Math.sin(mine / 0.6 * Math.PI) : 0, grow = later(ask.q) || state === 'enter' ? Math.min(1, stateT * 3) : 1;
+      const cheer = won ? Math.abs(Math.sin((t - ask.doneT) * 6 + i)) * 0.8 : 0, up = Math.max(jump, cheer), bob = Math.sin(t * 2.2 + i * 2) * 0.018;
+      const o = optionPos(1), dx = o[0] - a[0], turnTo = t % 9 < 5; // поглядає то на потяг, то на відповіді
+      ctx.save(); ctx.translate(a[0], a[1] - up * 46); ctx.scale(a[2] * grow * (1 - bob - up * 0.05), a[2] * grow * (1 + bob + up * 0.07));
+      art.critter(PET[id], { t: t + i, lift: up * 40, happy: won || mine < 0.9, blink: (t + i * 1.7) % 3.6 < 0.14, arm: up, look: turnTo ? [dx > 0 ? 0.5 : -0.5, -0.9] : [dx > 0 ? 0.9 : -0.9, view.tall ? -0.5 : 0] });
+      ctx.restore();
+    });
+  }
   function yardDraw() {
     const X = -view.ox, Y = -view.oy, q = yard(), k0 = Math.min(1, stateT / 1), slide = state === 'enter' || state === 'give' && stateT < 1 ? Math.pow(1 - k0, 3) * (view.w + 200) : 0;
     const away = state === 'depart' ? Math.pow(stateT / 1.2, 2) * (view.w + 300) : 0, shift = slide - away, spin = -shift / 20;
     backdrop(q.y);
+    if (!build && !lv.build) ctx.drawImage(scene, X, q.y + 14, view.w, scene.height / view.k);
     for (let i = 0; i < 9; i++) { // не за потягом: інакше просвічують крізь порожні місця
       const x = X + view.w * (i + 0.5) / 9;
       if (x < q.x - 110 * q.s || x > q.x + (q.first + q.n * q.pitch) * q.s) art.pic(theme.decor[i % theme.decor.length], x, q.y - 34 + Math.sin(i * 9) * 8, 40);
@@ -1006,6 +1073,7 @@
     if (lv.word) art.pic(lv.word[1], view.bw / 2, view.tall ? 150 : 92, (view.tall ? 140 : 124) + (run.lastLetter && state === 'give' && give.endT ? Math.sin(t * 8) * 10 : 0));
     if (state === 'enter' && run.trip === 0) art.text('Рівень ' + (lv.n + 1), view.bw / 2, view.tall ? 640 : 440, 62, '#fff', '#1d6fb8');
     if (ask && q.num && (state === 'ask' || state === 'depart' || state === 'enter')) drawSum();
+    if (ask && (state === 'enter' || state === 'ask' || state === 'depart')) drawPets();
     if (state === 'ask') drawOptions();
     if (load && (state === 'load' || state === 'enter')) drawPile();
     if (state === 'give') drawFlying();
@@ -1338,6 +1406,6 @@
   requestAnimationFrame(frame);
   root.main = {
     update: update,
-    peek: function () { return { state: state, stateT: stateT, lv: lv, run: run, build: build, ask: ask, give: give, fin: fin, waitPos: waitPos, balloonPos: balloonPos, guestPos: guestPos, giftPos: giftPos, washAt: washAt, view: view, idle: idle, progress: progress, P: P, button: button, house: house, loosePos: loosePos, slotPos: slotPos, itemPos: itemPos, optionPos: optionPos, card: card, place: place, helpItem: build && lv.build && helpItem, load: load, pilePos: pilePos }; }
+    peek: function () { return { state: state, stateT: stateT, lv: lv, run: run, build: build, ask: ask, give: give, fin: fin, waitPos: waitPos, balloonPos: balloonPos, guestPos: guestPos, giftPos: giftPos, washAt: washAt, view: view, idle: idle, progress: progress, P: P, button: button, house: house, loosePos: loosePos, slotPos: slotPos, itemPos: itemPos, optionPos: optionPos, card: card, place: place, helpItem: build && lv.build && helpItem, load: load, petPos: petPos, pilePos: pilePos }; }
   };
 })(window.RG = window.RG || {});
