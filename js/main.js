@@ -1193,7 +1193,7 @@
     if (fin.kind === 'balloons') {
       backdrop(view.tall ? 860 : 520);
       fin.balloons.forEach(function (b, i) { if (!b.gone) { const q = balloonPos(i); if (glows() && b.c === fin.aim) art.dot(q[0], q[1], 72 + Math.sin(t * 6) * 5, 'rgba(255,255,255,.85)'); art.balloon(q[0], q[1], 56, BALLOONS[b.c][0]); } });
-      const n = fin.need, y = -view.oy + (view.tall ? 96 : 52); // скільки знайдено
+      const n = fin.need, y = -view.oy + view.top + (view.tall ? 96 : 52); // скільки знайдено, нижче вирізу камери
       art.box(view.bw / 2 - n * 34 - 14, y - 40, n * 68 + 28, 80, 26, 'rgba(255,255,255,.95)', '#ffb300', 6);
       for (let i = 0; i < n; i++) { ctx.globalAlpha = i < fin.got ? 1 : 0.28; art.balloon(view.bw / 2 + (i - (n - 1) / 2) * 68, y - 5, 22, BALLOONS[fin.aim][0]); }
       ctx.globalAlpha = 1;
