@@ -213,13 +213,14 @@
     }
     give.t -= dt;
     if (give.t > 0) return;
-    const i = give.from, p = itemPos(i, give.left[i] - 1), dog = give.q.type === 'color';
+    const i = give.from, p = itemPos(i, give.left[i] - 1), dog = give.q.type === 'color', slow = lv.c < 2;
     give.left[i]--; give.got++;
     give.items.push({ from: p, t: 0, n: give.got });
-    give.t = dog ? 0.35 : 0.88; // щоб число встигло прозвучати
+    give.t = slow ? 0.88 : 0.45;
     audio.star(1 + (give.got - 1) % 6);
-    audio.speak(give.got + '!');
-    if (!give.left[i]) { give.from = -1; idle = 5; }
+    // На перших рівнях рахуємо вголос кожен предмет, далі — швидше й лише скільки вже разом.
+    if (slow || !give.left[i] && (!dog || nextFull() < 0)) audio.speak(give.got + '!');
+    if (!give.left[i]) { give.from = dog ? nextFull() : -1; idle = 5; } // песики вистрибують усі підряд
     if (nextFull() < 0) {
       give.endT = t + 0.7;
       const h = basket();
@@ -590,6 +591,7 @@
         art.dot(p[0], p[1], r + 22, g);
       }
       ctx.save(); ctx.translate(p[0] + no, p[1] - hop);
+      if (view.tall && lv.stations.length > 3) ctx.scale(0.92, 0.92);
       if (!me) ctx.globalAlpha = 0.6;
       art.station(s, me);
       ctx.restore();
@@ -597,7 +599,9 @@
     // Велика стрілка стрибає над потрібним будиночком.
     const a = house(aim), k = Math.abs(Math.sin(t * 4)) * 10;
     ctx.save();
-    if (view.tall) ctx.translate(a[0], Math.max(-view.oy + 22, a[1] - 92) - k * 0.6); else { ctx.translate(a[0] - 98 - k, a[1] - 44); ctx.rotate(-Math.PI / 2 + 0.5); }
+    if (view.tall && a[1] + view.oy > 124) ctx.translate(a[0], a[1] - 92 - k * 0.6);
+    else if (view.tall) { ctx.translate(a[0], a[1] + 88 + k * 0.6); ctx.rotate(Math.PI); } // угорі тісно — показуємо знизу
+    else { ctx.translate(a[0] - 98 - k, a[1] - 44); ctx.rotate(-Math.PI / 2 + 0.5); }
     ctx.beginPath(); ctx.moveTo(0, -20); ctx.lineTo(0, 14); ctx.moveTo(-15, 2); ctx.lineTo(0, 18); ctx.lineTo(15, 2); pen('#fff', 19); pen('#e53935', 11);
     ctx.restore();
   }
@@ -626,7 +630,7 @@
     const q = card(), job = run.job(), k = Math.min(1, shownT * 3), wide = job.type === 'num' ? 226 : 176;
     ctx.save(); ctx.translate(Math.max(q.x, -view.ox + wide / 2 + 10), q.y); ctx.scale(k, k);
     art.box(-wide / 2, -46, wide, 92, 24, '#fff', '#ffb300', 6);
-    if (job.type === 'num') { art.text(String(job.answer), -78, 4, 54, '#1d3557'); art.pic(lv.cargo[0], -30, 2, 42); art.text('➜', 20, 2, 36, '#fb8c00'); art.pic(core.WHO[job.who][0], 74, 2, 56); }
+    if (job.type === 'num') { art.text(String(job.answer), job.answer > 9 ? -80 : -78, 4, job.answer > 9 ? 42 : 54, '#1d3557'); art.pic(lv.cargo[0], -30, 2, 42); art.text('➜', 20, 2, 36, '#fb8c00'); art.pic(core.WHO[job.who][0], 74, 2, 56); }
     else {
       if (job.type === 'color') art.pic('🐶', -48, 2, 52); else art.pic(lv.word[1], -48, 2, 50);
       art.text('➜', 0, 2, 34, '#fb8c00');
@@ -697,7 +701,8 @@
       art.wagonSide(it.w, it.on ? spin : 0, false, it.w.text && it.w.text.length > 1 ? 28 : 36);
       ctx.restore();
     });
-    if (lv.word) art.pic(lv.word[1], view.bw / 2, view.tall ? 200 : 92, (view.tall ? 150 : 124) + (run.lastLetter && state === 'give' && give.endT ? Math.sin(t * 8) * 10 : 0));
+    if (lv.word && view.tall && state !== 'party') drawWord();
+    if (lv.word) art.pic(lv.word[1], view.bw / 2, view.tall ? 150 : 92, (view.tall ? 140 : 124) + (run.lastLetter && state === 'give' && give.endT ? Math.sin(t * 8) * 10 : 0));
     if (state === 'enter' && run.trip === 0) art.text('Рівень ' + (lv.n + 1), view.bw / 2, view.tall ? 640 : 440, 62, '#fff', '#1d6fb8');
     if (ask && q.num && (state === 'ask' || state === 'depart' || state === 'enter')) drawSum();
     if (state === 'ask') drawOptions();
@@ -755,13 +760,22 @@
       ctx.restore();
     });
   }
+  // На вертикальному екрані вагончики дрібні, тож слово ще й великими плитками.
+  function drawWord() {
+    const n = lv.wagons.length, step = Math.min(128, (view.bw - 30) / n), s = step - 10;
+    lv.wagons.forEach(function (w, i) {
+      const here = ask ? i === ask.q.at : false, put = here && (state === 'give' ? build.items[0].on : ask.doneT > 0), open = w.hole && !put, x = view.bw / 2 + (i - (n - 1) / 2) * step, k = s * (here && !put ? 1 + Math.sin(t * 6) * 0.04 : 1);
+      art.box(x - k / 2, 318 - k / 2, k, k, k * 0.2, open ? 'rgba(255,255,255,.6)' : '#fff', open ? (here ? '#fb8c00' : '#90a4ae') : w.color, k * 0.06);
+      if (!open || here) art.text(open ? '?' : w.text, x, 318 + k * 0.04, k * 0.72, open ? '#fb8c00' : '#1d3557');
+    });
+  }
   // Приклад великими цифрами: кольори чисел — як у вагончиків.
   function drawSum() {
     const q = ask.q, y = panelY(), parts = [], done = ask.doneT > 0;
     if (q.op === 'count') parts.push([lv.cargo[0], null]);
     else q.parts.forEach(function (x, i) { if (i) parts.push([q.op === 'minus' ? '−' : '+', '#546e7a']); parts.push([String(x), q.op === 'minus' && i ? '#e53935' : q.op === 'minus' ? '#1d3557' : partColor(i)]); });
     parts.push(['=', '#546e7a'], [done ? String(q.answer) : '?', done ? '#2e7d32' : '#fb8c00']);
-    const size = view.tall ? 84 : 76, step = size * 0.86, wide = parts.length * step + 40, x0 = view.bw / 2 - (parts.length - 1) * step / 2;
+    const size = !view.tall ? 76 : q.parts.length > 2 ? 60 : 84, step = size * 0.86, wide = parts.length * step + 40, x0 = view.bw / 2 - (parts.length - 1) * step / 2;
     art.box(view.bw / 2 - wide / 2, y - size * 0.68, wide, size * 1.36, 28, 'rgba(255,255,255,.96)', done ? '#43a047' : '#ffb300', 6);
     parts.forEach(function (p, i) {
       const big = i === parts.length - 1 ? size * (1 + Math.sin(t * 5) * 0.06) : size;

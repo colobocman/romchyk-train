@@ -126,7 +126,7 @@
     box(-w / 2 - 4, h / 2 + 2, w + 8, 12, 5, '#b0bec5');
     box(-w / 2, -h / 2 + 4, w, h, 6, '#fff8e7', aim ? '#fb8c00' : 'rgba(0,0,0,.18)', aim ? 5 : 3);
     c.beginPath(); c.moveTo(-w / 2 - 8, -h / 2 + 7); c.lineTo(0, -h / 2 - 27); c.lineTo(w / 2 + 8, -h / 2 + 7); c.closePath(); c.fillStyle = roof; c.fill(); c.strokeStyle = 'rgba(0,0,0,.2)'; c.lineWidth = 3; c.stroke();
-    if (g.who) { art.pic(root.core.WHO[g.who][0], -27, 7, 48); art.text(String(g.num), 29, 8, g.num > 9 ? 40 : 48, '#1d3557'); }
+    if (g.who) { art.pic(root.core.WHO[g.who][0], g.num > 9 ? -33 : -27, 7, g.num > 9 ? 42 : 48); art.text(String(g.num), 29, 8, g.num > 9 ? 36 : 48, '#1d3557'); }
     else if (g.text) art.text(g.text, 0, 8, 56, '#1d3557');
     else { box(-15, 2, 30, 33, 5, roof); box(-w / 2 + 9, 6, 20, 20, 4, '#90caf9'); box(w / 2 - 29, 6, 20, 20, 4, '#90caf9'); }
     if (s.served) { dot(w / 2 - 2, -h / 2 + 2, 15, '#43a047'); c.beginPath(); c.moveTo(w / 2 - 9, -h / 2 + 2); c.lineTo(w / 2 - 4, -h / 2 + 8); c.lineTo(w / 2 + 6, -h / 2 - 5); c.strokeStyle = '#fff'; c.lineWidth = 5; c.lineCap = 'round'; c.stroke(); }
