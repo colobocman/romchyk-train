@@ -1025,7 +1025,7 @@
     for (let i = 0; i < q.n; i++) {
       const p = slotPos(i);
       ctx.save(); ctx.translate(p[0] + shift, p[1]); ctx.scale(q.s, q.s);
-      art.wagonOpen(partColor(i), w, q.pitch, spin, at ? (give.left[i] ? String(give.left[i]) : '✓') : job.op === 'count' ? '?' : load && !load.got ? '' : pickUp && !inside(i) ? '?' : String(inside(i)));
+      art.wagonOpen(partColor(i), w, q.pitch, spin, at ? (give.left[i] ? String(give.left[i]) : '✓') : job.op === 'count' ? '?' : ask && job.op === 'drop' && !ask.doneT ? '?' : load && !load.got ? '' : pickUp && !inside(i) ? '?' : String(inside(i)));
       if (i) { art.dot(-q.pitch / 2, -38, 15, '#fff'); art.text('+', -q.pitch / 2, -37, 30, '#fb8c00'); }
       ctx.restore();
     }
