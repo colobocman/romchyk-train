@@ -35,15 +35,25 @@
     bulbs: function (k) { [-1, 1].forEach(function (d) { oval(d * 17, -84, 15, 15, k.body); }); },
     spikes: function (k) { c.beginPath(); for (let i = 0; i <= 18; i++) { const a = Math.PI * (1 + i / 18), r = i % 2 ? 58 : 44; c.lineTo(Math.cos(a) * r * 0.95, -44 + Math.sin(a) * r); } c.lineTo(42, -14); c.lineTo(-42, -14); c.closePath(); c.fillStyle = k.nose; c.fill(); }
   };
+  // Те, за чим упізнаємо корівку, овечку, поросятко, курочку й бабусю: back — за тілом, face — на ньому.
+  const LOOKS = {
+    cow: { back: function () { [-1, 1].forEach(function (d) { oval(d * 17, -92, 5, 13, '#e8d5a3', d * 0.5); oval(d * 38, -74, 13, 8, '#4e4a48', d * 0.3); }); }, face: function () { oval(-24, -66, 12, 16, '#4e4a48', 0.5); oval(27, -24, 9, 14, '#4e4a48', -0.3); oval(0, -43, 20, 12, '#f8bbd0'); oval(-7, -46, 2, 3, '#ad6a80'); oval(7, -46, 2, 3, '#ad6a80'); } },
+    sheep: { back: function (k) { for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2; art.dot(Math.cos(a) * 36, -46 + Math.sin(a) * 38, 13, k.body); } [-1, 1].forEach(function (d) { oval(d * 40, -62, 13, 7, '#6d5a52', d * 0.4); }); }, face: function (k) { oval(0, -54, 27, 24, '#f3dfcf'); [-16, 0, 16].forEach(function (x) { art.dot(x, -80 - (x ? 0 : 4), 12, k.body); }); } },
+    pig: { back: function (k) { [-1, 1].forEach(function (d) { c.save(); c.translate(d * 24, -76); c.rotate(d * 0.5); spike(0, 0, 13, 22, k.body); spike(0, -3, 7, 12, '#f06292'); c.restore(); }); }, face: function () { oval(0, -48, 13, 9, '#f06292'); oval(-4.5, -48, 2.4, 4, '#ad1457'); oval(4.5, -48, 2.4, 4, '#ad1457'); } },
+    hen: { back: function () { [-11, 0, 11].forEach(function (x) { art.dot(x, -90 - (x ? 0 : 5), 9, '#e53935'); }); }, face: function () { oval(0, -33, 5, 8, '#e53935'); } },
+    baba: { back: function (k) { art.dot(0, -98, 15, k.hair); oval(0, -62, 42, 36, k.hair); }, face: function (k) { oval(0, -88, 25, 9, k.hair); c.beginPath(); c.ellipse(0, -46, 38, 43, 0, 0.14 * Math.PI, 0.86 * Math.PI); c.closePath(); c.fillStyle = '#7e57c2'; c.fill(); [-14, 14].forEach(function (x) { arc(x, -58, 12.5, 0, 7, 2.5, '#6d4c41'); }); } }
+  };
   art.critter = function (k, o) {
     const up = k.ears === 'bulbs' ? 26 : 0, eye = k.eye || 9.5;
     oval(0, o.lift || 0, 40 - (o.lift || 0) * 0.3, 8, 'rgba(0,0,0,.16)'); // тінь лишається на землі
     if (k.ears) EARS[k.ears](k);
+    if (k.looks) LOOKS[k.looks].back(k);
     if (k.legs) [-27, -9, 9, 27].forEach(function (x, i) { oval(x, -8 + Math.sin(o.t * 3 + i) * 1.5, 10, 13, k.body); });
     else [-1, 1].forEach(function (d) { oval(d * 17, -4, 13, 7, k.foot || k.body); });
     if (k.tail) { c.save(); c.translate(32, -18); c.rotate(-0.5 + Math.sin(o.t * (o.happy ? 14 : 3)) * 0.18); oval(16, -10, 11, 24, k.body, 0.7); oval(26, -22, 7, 9, k.belly, 0.7); c.restore(); }
     oval(0, -46, 38, 43, k.body);
     oval(0, -30, 25, 25, k.belly);
+    if (k.looks) LOOKS[k.looks].face(k);
     [-1, 1].forEach(function (d) { // лапки, а в краба — клешні
       c.save(); c.translate(d * 33, -46); c.rotate(-d * (0.35 + o.arm * 1.9 + (o.happy ? Math.sin(o.t * 16) * 0.25 : 0)));
       oval(d * 2, 13, 8, 17, k.arm || k.body);
@@ -55,12 +65,17 @@
       if (o.happy) arc(x, y + 3, 7, Math.PI * 1.1, Math.PI * 1.9, 4, '#263238');
       else if (o.blink) arc(x, y - 3, 7, Math.PI * 0.15, Math.PI * 0.85, 4, '#263238');
       else { art.dot(x, y, eye, '#fff'); art.dot(x + o.look[0] * 3, y + o.look[1] * 3, eye * 0.58, '#263238'); art.dot(x + o.look[0] * 3 - 2, y + o.look[1] * 3 - 2, eye * 0.2, '#fff'); }
-      oval(d * 25, -44, 6, 4, 'rgba(255,110,130,.5)');
+      oval(d * 25, -44, o.chew ? 8 : 6, o.chew ? 6 : 4, 'rgba(255,110,130,.5)');
     });
-    if (k.beak) { spike(0, -51, 8, 0, k.beak); c.beginPath(); c.moveTo(-9, -50); c.lineTo(9, -50); c.lineTo(0, -38); c.closePath(); c.fillStyle = k.beak; c.fill(); }
+    const bite = o.chew ? Math.abs(Math.sin(o.t * 13)) : 0, low = k.mouth || 0; // жує
+    if (k.beak) {
+      if (bite) { c.beginPath(); c.moveTo(-7, -47); c.lineTo(7, -47); c.lineTo(0, -37 + bite * 8); c.closePath(); c.fillStyle = '#c62828'; c.fill(); }
+      c.beginPath(); c.moveTo(-9, -50 - bite * 2); c.lineTo(9, -50 - bite * 2); c.lineTo(0, -38 - bite * 3); c.closePath(); c.fillStyle = k.beak; c.fill();
+    }
     else {
       if (k.nose && !k.legs) oval(0, -49, 5, 3.6, k.ears === 'spikes' || k.ears === 'horns' ? '#263238' : k.nose);
-      if (o.happy) { c.beginPath(); c.arc(0, -43, 9, 0, Math.PI); c.closePath(); c.fillStyle = '#8e2430'; c.fill(); } else arc(0, -47, 8, Math.PI * 0.2, Math.PI * 0.8, 3, '#263238');
+      if (o.chew) oval(0, -39 + low, 9 - bite * 2, 2.5 + bite * 6, '#8e2430');
+      else if (o.happy) { c.beginPath(); c.arc(0, -43 + low, 9, 0, Math.PI); c.closePath(); c.fillStyle = '#8e2430'; c.fill(); } else arc(0, -47 + low, 8, Math.PI * 0.2, Math.PI * 0.8, 3, '#263238');
     }
   };
 

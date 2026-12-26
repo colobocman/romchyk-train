@@ -29,6 +29,12 @@
     pup: { ears: 'side', tail: true, body: '#bcaaa4', belly: '#ffffff', nose: '#263238' }, octopus: { legs: true, body: '#ab6fd8', belly: '#e6ccf7' },
     alien: { ears: 'horns', body: '#8bdc65', belly: '#e2ffd2', nose: '#ffeb3b', eye: 12 }, star: { ears: 'horns', body: '#ff9ed2', belly: '#ffe3f3', nose: '#80deea' }
   };
+  // Ті, до кого веземо: зустрічають потяг, жують гостинці й дякують.
+  const HOST = {
+    cow: { looks: 'cow', body: '#ffffff', belly: '#fff3f6', foot: '#4e4a48', mouth: 7 }, sheep: { looks: 'sheep', body: '#ffffff', belly: '#ffffff', foot: '#6d5a52', arm: '#e8e0da', nose: '#8d6e63', mouth: 3 },
+    pig: { looks: 'pig', body: '#ffa8c5', belly: '#ffd3e1', foot: '#f06292', mouth: 7 }, chicken: { looks: 'hen', body: '#fffdf6', belly: '#fff0c9', beak: '#fb8c00', foot: '#fb8c00', arm: '#f1e3bd' },
+    rabbit: PET.bunny, baba: { looks: 'baba', body: '#ffd9b8', belly: '#ffd9b8', hair: '#cfd8dc', arm: '#7e57c2', foot: '#5d4037', nose: '#f0a985', mouth: 4 }
+  };
   const SCENE = {
     meadow: { front: ['🌷', '🌻', '🌼'], floor: 'grass', color: '#5fae45', pets: ['bunny', 'chick'] }, autumn: { front: ['🍄', '🎃', '🍁'], floor: 'grass', color: '#b9852f', pets: ['fox', 'hedgehog'] },
     winter: { front: ['⛄', '🌲', '🎄'], floor: 'snow', color: '#ffffff', pets: ['penguin', 'bear'] }, beach: { front: ['🌴', '🐚', '⛱️'], floor: 'dots', color: '#d9b75f', pets: ['crab', 'gull'] },
@@ -306,6 +312,7 @@
   function giveStep(dt) {
     give.items.forEach(function (it) { it.t += dt; });
     if (build) build.items[0].t += dt;
+    if (give.joyT && !give.honk && t > give.joyT) { give.honk = true; audio.sfx('honk'); } // потяг радіє гудком
     if (stateT < 1) return;
     if (give.endT) {
       const past = t - give.endT;
@@ -339,7 +346,7 @@
     if (slow || !give.left[i] && nextFull() < 0) audio.speak(give.got + '!');
     if (!give.left[i]) { give.from = slow ? -1 : nextFull(); idle = 5; } // після перших рівнів досить одного дотику на весь потяг
     if (nextFull() < 0) {
-      give.endT = t + 0.7;
+      give.endT = t + 0.7; give.joyT = t + 0.5;
       const h = basket();
       spark(h[0], h[1], 30, PARTY);
       audio.speak(dog ? 'Приїхали! Хвостики махають на всі боки!' : core.WHO[give.q.who][2], true);
@@ -351,7 +358,7 @@
     give.items.push({ from: from, t: 0, n: give.got });
     audio.star(give.got);
     audio.speak(give.got + '!');
-    if (give.got === give.q.parts[1]) { const h = basket(); spark(h[0], h[1], 26, PARTY); audio.speak(PRAISE[(run.trip + lv.n) % 4], true); }
+    if (give.got === give.q.parts[1]) { give.joyT = t + 0.5; const h = basket(); spark(h[0], h[1], 26, PARTY); audio.speak(PRAISE[(run.trip + lv.n) % 4], true); }
   }
   // Пасажир перестрибує з перону у вагончик.
   function boardOne() {
@@ -1047,7 +1054,7 @@
     const X = -view.ox, Y = -view.oy, q = yard(), k0 = Math.min(1, stateT / 1), slide = state === 'enter' || state === 'give' && stateT < 1 ? Math.pow(1 - k0, 3) * (view.w + 200) : 0;
     const away = state === 'depart' ? Math.pow(stateT / 1.2, 2) * (view.w + 300) : 0, shift = slide - away, spin = -shift / 20;
     backdrop(q.y);
-    if (!build && !lv.build) ctx.drawImage(scene, X, q.y + 14, view.w, scene.height / view.k);
+    if (!build || state === 'give') ctx.drawImage(scene, X, q.y + 14, view.w, scene.height / view.k);
     for (let i = 0; i < 9; i++) { // не за потягом: інакше просвічують крізь порожні місця
       const x = X + view.w * (i + 0.5) / 9;
       if (x < q.x - 110 * q.s || x > q.x + (q.first + q.n * q.pitch) * q.s) art.pic(theme.decor[i % theme.decor.length], x, q.y - 34 + Math.sin(i * 9) * 8, 40);
@@ -1059,9 +1066,12 @@
       ctx.fillStyle = '#90a4ae'; ctx.fillRect(X, y - 3, view.w, 8);
     });
     if (state === 'give') drawWaiting();
+    const joy = state === 'give' && give.joyT ? t - give.joyT : -1, sway = joy > 0 && joy < 1.7 ? Math.sin(joy / 1.7 * Math.PI) : 0; // святково погойдується
+    ctx.save(); ctx.translate(Math.sin(joy * 11) * 6 * sway, -Math.abs(Math.sin(joy * 11)) * 9 * sway);
     ctx.save(); ctx.translate(q.x + shift, q.y); ctx.scale(q.s, q.s); art.locoSide(lv.loco, spin, t); ctx.restore();
     if (lv.loco.shape === 'steam') for (let i = 0; i < 3; i++) { const k = (t * 0.6 + i / 3) % 1; art.dot(q.x + shift - 42 * q.s + Math.sin(t * 2 + i) * 8, q.y - (106 + k * 70) * q.s, (7 + k * 15) * q.s, 'rgba(255,255,255,' + 0.8 * (1 - k) + ')'); }
     if (q.num) drawLoads(q, shift, spin); else drawCars(q, shift, spin);
+    ctx.restore();
     if (build) build.items.forEach(function (it) {
       const p = loosePos(it);
       if (!it.on && state === 'depart') return; // зайві лишаються в депо
@@ -1076,7 +1086,7 @@
     if (ask && (state === 'enter' || state === 'ask' || state === 'depart')) drawPets();
     if (state === 'ask') drawOptions();
     if (load && (state === 'load' || state === 'enter')) drawPile();
-    if (state === 'give') drawFlying();
+    if (state === 'give') { drawFlying(); drawHearts(); }
     weather();
     drawDots();
     yardHint();
@@ -1093,7 +1103,7 @@
     for (let i = 0; i < q.n; i++) {
       const p = slotPos(i);
       ctx.save(); ctx.translate(p[0] + shift, p[1]); ctx.scale(q.s, q.s);
-      art.wagonOpen(partColor(i), w, q.pitch, spin, at ? (give.left[i] ? String(give.left[i]) : '✓') : job.op === 'count' ? '?' : ask && job.op === 'drop' && !ask.doneT ? '?' : load && !load.got ? '' : pickUp && !inside(i) ? '?' : String(inside(i)));
+      art.wagonOpen(partColor(i), w, q.pitch, spin, at ? (give.left[i] ? String(give.left[i]) : '✓') : job.op === 'count' ? '?' : job.op === 'drop' && (ask ? !ask.doneT : give && give.got === job.parts[1]) ? '?' : load && !load.got ? '' : pickUp && !inside(i) ? '?' : String(inside(i)));
       if (i) { art.dot(-q.pitch / 2, -38, 15, '#fff'); art.text('+', -q.pitch / 2, -37, 30, '#fb8c00'); }
       ctx.restore();
     }
@@ -1183,24 +1193,47 @@
       ctx.restore();
     }
   }
+  // Серця над тим, хто дякує.
+  function drawHearts() {
+    if (!give.joyT || give.board || build) return;
+    const past = t - give.joyT, a = hostPos();
+    for (let i = 0; i < 6; i++) {
+      const k = (past - i * 0.22) / 1.5;
+      if (k <= 0 || k >= 1) continue;
+      ctx.globalAlpha = Math.min(1, (1 - k) * 2.5);
+      art.pic('❤️', a[0] + Math.sin(i * 2.4) * 46 + Math.sin(past * 4 + i) * 8, a[1] - 105 * a[2] - k * 90, 26 + i % 3 * 9);
+      ctx.globalAlpha = 1;
+    }
+  }
+  function hostPos() { const h = basket(), w = matWidth(); return [h[0] - w / 2 + 74, h[1] + 62, view.tall ? 1.55 : 1.35]; }
+  function matWidth() { return view.tall ? Math.min(530, view.w - 20) : 500; }
+  // Підстрибує назустріч потягу, жує кожен гостинець, наприкінці стрибає від радощів.
+  function drawHost(id, happy) {
+    const a = hostPos(), meet = stateT < 1.7, last = give.items[give.items.length - 1], eats = !happy && give.items.some(function (it) { return it.t > 0.42 && it.t < 0.95; });
+    const up = happy ? Math.abs(Math.sin(t * 7)) * 0.8 : meet ? Math.abs(Math.sin(stateT * 5.5)) * 0.7 : 0, bob = Math.sin(t * (eats ? 13 : 2.4)) * (eats ? 0.03 : 0.018);
+    ctx.save(); ctx.translate(a[0], a[1] - up * 40); ctx.scale(a[2] * (1 - bob - up * 0.04), a[2] * (1 + bob + up * 0.06));
+    art.critter(HOST[id], { t: t, lift: up * 40 / a[2], happy: happy || meet, chew: eats, blink: t % 3.4 < 0.14, arm: happy || meet ? 0.6 + up * 0.5 : last && last.t < 0.45 ? 0.7 : 0, look: last && last.t < 0.45 ? [0.7, -0.8] : [0.6, -0.5] });
+    ctx.restore();
+  }
   // Хто чекає на вантаж.
   function drawWaiting() {
     if (build) return;
     const h = basket(), q = give.q, happy = give.endT > 0 || give.drop && give.got === q.parts[1];
     if (give.board) { // пасажири на пероні
       const wide = Math.max(3, q.parts[1]) * 92 + 60;
-      art.box(h[0] - wide / 2, h[1] + 26, wide, 40, 16, '#cfd8dc', '#90a4ae', 5);
-      for (let k = give.got; k < q.parts[1]; k++) { const p = waitPos(k); art.pic(lv.cargo[0], p[0], p[1] - Math.abs(Math.sin(t * 4 + k)) * 10, 82); }
+      art.box(h[0] - wide / 2, h[1] + 26, wide, 40, 16, '#e3b27a', '#a8713c', 5);
+      for (let k = give.got; k < q.parts[1]; k++) { const p = waitPos(k); art.pic(lv.cargo[0], p[0], p[1] - Math.abs(Math.sin(t * (stateT < 1.7 ? 7 : 4) + k)) * (stateT < 1.7 ? 26 : 10), 82); }
       return;
     }
-    const hop = happy ? Math.abs(Math.sin(t * 7)) * 22 : Math.sin(t * 3) * 3, w = view.tall ? Math.min(530, view.w - 20) : 500;
-    art.box(h[0] - w / 2, h[1] - 52, w, 118, 26, '#cfd8dc', '#90a4ae', 5);
+    const w = matWidth();
+    art.box(h[0] - w / 2, h[1] - 52, w, 118, 26, '#fff6df', '#ff8a65', 6); // покривало для гостинців
+    for (let x = h[0] - w / 2 + 26; x < h[0] + w / 2 - 20; x += 24) { ctx.fillStyle = 'rgba(255,138,101,.55)'; ctx.fillRect(x, h[1] + 54, 12, 9); }
     if (q.type === 'color') {
       const c = q.color[1];
       art.box(h[0] - w / 2 + 18, h[1] - 40, 110, 84, 8, '#fff8e7', c, 6);
       ctx.beginPath(); ctx.moveTo(h[0] - w / 2 + 4, h[1] - 36); ctx.lineTo(h[0] - w / 2 + 73, h[1] - 92); ctx.lineTo(h[0] - w / 2 + 142, h[1] - 36); ctx.closePath(); ctx.fillStyle = c; ctx.fill();
       art.box(h[0] - w / 2 + 56, h[1] - 4, 34, 48, 5, c);
-    } else art.pic(core.WHO[q.who][0], h[0] - w / 2 + 76, h[1] - 4 - hop, 128);
+    } else drawHost(q.who, happy);
     if (give.drop) for (let n = give.got + 1; n <= q.parts[1]; n++) { const b = landing(n); ctx.globalAlpha = 0.28; art.pic(lv.cargo[0], b[0], b[1], 46); ctx.globalAlpha = 1; } // стільки просить
     art.text(String(give.drop ? q.parts[1] : landed()), h[0] + w / 2 - 48, h[1] + 8, 78 + (happy ? Math.sin(t * 8) * 6 : 0), happy ? '#2e7d32' : '#1d3557', '#fff');
   }
