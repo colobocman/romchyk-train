@@ -241,11 +241,11 @@
     const i = give.from, p = itemPos(i, give.left[i] - 1), dog = give.q.type === 'color', slow = lv.c < 2;
     give.left[i]--; give.got++;
     give.items.push({ from: p, t: 0, n: give.got });
-    give.t = slow ? 0.88 : 0.45;
+    give.t = slow ? 0.88 : give.got < 3 ? 0.4 : 0.18; // далі швидше: дитина вже все порахувала
     audio.star(1 + (give.got - 1) % 6);
     // На перших рівнях рахуємо вголос кожен предмет, далі — швидше й лише скільки вже разом.
-    if (slow || !give.left[i] && (!dog || nextFull() < 0)) audio.speak(give.got + '!');
-    if (!give.left[i]) { give.from = dog ? nextFull() : -1; idle = 5; } // песики вистрибують усі підряд
+    if (slow || !give.left[i] && nextFull() < 0) audio.speak(give.got + '!');
+    if (!give.left[i]) { give.from = slow ? -1 : nextFull(); idle = 5; } // після перших рівнів досить одного дотику на весь потяг
     if (nextFull() < 0) {
       give.endT = t + 0.7;
       const h = basket();
@@ -321,6 +321,14 @@
       else feed(fin.guests.filter(function (g) { return g.got < g.want; })[0]);
     }
   }
+  // Після другого промаху поспіль нагадуємо завдання й підсвічуємо, що треба.
+  function missed() {
+    fin.miss = (fin.miss || 0) + 1;
+    if (fin.miss < 2) return;
+    fin.miss = 0; fin.glowT = t;
+    if (fin.balloons) audio.speak(BALLOONS[fin.aim][1]); else audio.speak(pick('Дай кожному, скільки просить!', 'Тваринки хочуть гостинців!'));
+  }
+  const glows = function () { return fin.glowT && t - fin.glowT < 3.5; };
   function finalDone() {
     fin.endT = t;
     audio.sfx('gift');
@@ -354,9 +362,9 @@
   }
   function pop(b) {
     if (!b || b.gone || fin.endT) return;
-    if (b.c !== fin.aim) { b.shake = 0.5; audio.sfx('cone'); return; }
+    if (b.c !== fin.aim) { b.shake = 0.5; audio.sfx('cone'); missed(); return; }
     const p = balloonPos(fin.balloons.indexOf(b));
-    b.gone = true; fin.got++; idle = 0;
+    b.gone = true; fin.got++; fin.miss = 0; idle = 0;
     audio.sfx('pop');
     audio.speak(fin.got + '!');
     spark(p[0], p[1], 26, [BALLOONS[b.c][0], '#fff']);
@@ -365,9 +373,9 @@
   function guestPos(i) { const n = fin.guests.length; return [view.bw / 2 + (i - (n - 1) / 2) * (view.tall ? 178 : 250), view.tall ? 420 : 210]; }
   function feed(g) {
     if (!g || fin.endT) return;
-    if (g.got >= g.want) { g.no = 0.5; audio.sfx('cone'); return; } // уже наївся
+    if (g.got >= g.want) { g.no = 0.5; audio.sfx('cone'); missed(); return; } // уже наївся
     const p = guestPos(fin.guests.indexOf(g));
-    g.got++; g.hop = 0.5; fin.pile--; fin.got++; idle = 0;
+    g.got++; g.hop = 0.5; fin.pile--; fin.got++; fin.miss = 0; idle = 0;
     fin.fly.push({ to: p, t: 0 });
     audio.star(fin.got);
     if (g.got === g.want) spark(p[0], p[1], 16, PARTY);
@@ -590,7 +598,7 @@
   // Депо й станція збоку: паровоз ліворуч, вагончики за ним. first — де перший вагончик, pitch — крок між ними.
   function yard() {
     const q = run.job() || lv.trips[lv.trips.length - 1], num = q.type === 'num', n = num ? (q.op === 'minus' ? 1 : q.parts.length) : lv.wagons.length;
-    const cols = view.tall ? (n > 2 ? 2 : 3) : 5, pitch = num ? cols * 32 + 34 : 112, first = 90 + pitch / 2 + 2, wide = 92 + first - pitch / 2 + n * pitch;
+    const cols = view.tall ? (n > 2 || q.op === 'pick' ? 2 : 3) : 5, pitch = num ? cols * 32 + 34 : 112, first = 90 + pitch / 2 + 2, wide = 92 + first - pitch / 2 + n * pitch;
     const s = Math.min(num ? 1.45 : 1.5, (view.w - 36) / wide);
     return { s: s, n: n, num: num, cols: cols, pitch: pitch, first: first, x: view.bw / 2 - wide * s / 2 + 88 * s, y: view.tall ? 480 : 322 };
   }
@@ -1053,7 +1061,7 @@
     }
     if (fin.kind === 'balloons') {
       backdrop(view.tall ? 860 : 520);
-      fin.balloons.forEach(function (b, i) { if (!b.gone) { const q = balloonPos(i); art.balloon(q[0], q[1], 56, BALLOONS[b.c][0]); } });
+      fin.balloons.forEach(function (b, i) { if (!b.gone) { const q = balloonPos(i); if (glows() && b.c === fin.aim) art.dot(q[0], q[1], 72 + Math.sin(t * 6) * 5, 'rgba(255,255,255,.85)'); art.balloon(q[0], q[1], 56, BALLOONS[b.c][0]); } });
       const n = fin.need, y = -view.oy + (view.tall ? 96 : 52); // скільки знайдено
       art.box(view.bw / 2 - n * 34 - 14, y - 40, n * 68 + 28, 80, 26, 'rgba(255,255,255,.95)', '#ffb300', 6);
       for (let i = 0; i < n; i++) { ctx.globalAlpha = i < fin.got ? 1 : 0.28; art.balloon(view.bw / 2 + (i - (n - 1) / 2) * 68, y - 5, 22, BALLOONS[fin.aim][0]); }
@@ -1065,6 +1073,7 @@
     backdrop(low);
     fin.guests.forEach(function (g, i) {
       const p = guestPos(i), full = g.got >= g.want, hop = g.hop > 0 ? Math.sin(g.hop / 0.5 * Math.PI) * 26 : full ? Math.abs(Math.sin(t * 5 + i)) * 8 : 0, no = g.no > 0 ? Math.sin(g.no * 45) * 8 : 0;
+      if (glows() && !full) art.dot(p[0], p[1], 84 + Math.sin(t * 6) * 5, 'rgba(255,255,255,.8)');
       art.pic(g.pic, p[0] + no, p[1] - hop, 130);
       art.box(p[0] - 74, p[1] + 74, 148, 72, 20, full ? '#43a047' : '#fff', full ? '#2e7d32' : '#ffb300', 6);
       for (let k = 0; k < g.want; k++) { ctx.globalAlpha = k < g.got ? 1 : 0.25; art.pic(fin.food, p[0] + (k - (g.want - 1) / 2) * 44, p[1] + 110, 38); }
