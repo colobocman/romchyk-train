@@ -56,11 +56,11 @@ for (const ease of [0, 1, 2]) for (let c = 0; c < N; c++) {
   lv.trips.forEach((q) => {
     const s = lv.stations[q.st].sign, at = c + ' ' + JSON.stringify(q);
     if (q.type === 'num') {
-      const sum = q.op === 'minus' ? q.parts[0] - q.parts[1] : q.parts.reduce((a, b) => a + b, 0);
+      const sum = q.op === 'minus' || q.op === 'drop' ? q.parts[0] - q.parts[1] : q.parts.reduce((a, b) => a + b, 0);
       check('приклад ' + at, sum === q.answer && q.answer >= 1 && q.parts.every((x) => x >= 1 && x <= 10) && q.answer <= 10);
-      check('скільки чисел ' + at, q.parts.length === { count: 1, sum: 2, minus: 2, sum3: 3, pick: 2 }[q.op]);
+      check('скільки чисел ' + at, q.parts.length === { count: 1, sum: 2, minus: 2, sum3: 3, pick: 2, load: 1, drop: 2 }[q.op]);
       check('до перших восьми рівнів лише два числа ' + at, c >= 8 || q.parts.length < 3);
-      check('станція з відповіддю ' + at, q.op === 'pick' ? s.num === q.parts[1] && s.pic === lv.cargo[0] : s.num === q.answer && s.who === q.who && core.WHO[q.who]);
+      check('станція з відповіддю ' + at, q.op === 'pick' ? s.num === q.parts[1] && s.pic === lv.cargo[0] : s.num === (q.op === 'drop' ? q.parts[1] : q.answer) && s.who === q.who && core.WHO[q.who]);
       check('бабусі — лише яблука ' + at, q.who !== 'baba' || lv.cargo[0] === '🍎');
     }
     if (q.type === 'letter') check('літера ' + at, lv.word[0][q.at] === q.answer && s.text === q.answer && lv.wagons[q.at].hole);
@@ -73,6 +73,13 @@ check('спершу найрідніші слова: ' + words.slice(0, 4), word
 check('слова на 3–4 літери', core.WORDS.every((w) => w[0] === 'РОМЧИК' || (w[0].length > 2 && w[0].length < 5)));
 for (let c = 0; c < N; c++) { // потяг із пасажирами наповнюється від станції до станції
   const lv = core.makeLevel(c);
+  if (lv.kind === 'drop') lv.trips.forEach((q, i) => check('роздаємо з того самого вагончика ' + c, (!i || q.parts[0] === lv.trips[i - 1].answer) && q.parts[1] <= 3));
+  if (lv.kind === 'load') lv.trips.forEach((q) => check('навантаж сам ' + c, !q.options && q.answer <= 7));
+  if (lv.kind === 'home') {
+    check('у кожного свій вагончик ' + c, lv.wagons.length === lv.trips.length && new Set(lv.trips.map((q) => q.who)).size === lv.trips.length);
+    lv.trips.forEach((q, i) => check('будиночок ' + c, lv.stations[q.st].sign.who === q.who && lv.wagons[i].who === q.who && !lv.stations[q.st].sign.num));
+  }
+  if (['home', 'load', 'drop'].includes(lv.kind)) check('незвичне — згодом ' + c, c >= 7);
   if (lv.kind === 'pick') lv.trips.forEach((q, i) => check('пасажири ' + c, !i || q.parts[0] === lv.trips[i - 1].answer));
   check('кінцева станція ' + c, ['wash', 'balloons', 'share'].includes(lv.final));
   if (lv.river) check('міст не під стрілкою ' + c, lv.switches.every((s) => Math.abs(s.u - lv.river) > 60));
@@ -93,6 +100,25 @@ for (let c = 0; c < N; c++) { // потяг із пасажирами напов
   check('вертається повністю', q.ease === 0);
   core.adapt(q, 2); check('кілька промахів — звичайна гра', q.ease === 0);
   core.makeLevel(6).trips.forEach((x) => check('перше віднімання в межах шести', x.parts[0] <= 6));
+}
+{ // рейси іншої будови з'являються по одному, а «вперше» буває раз
+  const first = {}, fresh = {};
+  for (let c = 0; c < N; c++) { const l = core.makeLevel(c); if (!(l.kind in first)) first[l.kind] = c; if (l.fresh) (fresh[l.kind] = fresh[l.kind] || []).push(c); }
+  check('нові рейси по одному', first.home < first.load && first.load < first.drop && first.load - first.home > 1 && first.drop - first.load > 1);
+  check('уперше — раз', Object.keys(first).every((k) => fresh[k].join() === String(first[k])));
+}
+{ // розвозимо додому: у депо потяг вертається сам
+  const lv = core.makeLevel(7), r = core.createRun(lv);
+  let homes = 0, end = '';
+  for (let i = 0; i < 9000 && r.state !== 'done'; i++) {
+    if (r.state === 'ready') { r.wrongSwitches().forEach((k) => r.toggle(k)); r.go(); }
+    if (r.state === 'block') r.clear(r.block());
+    if (r.state === 'arrive') r.goHome();
+    const e = r.update(1 / 30);
+    if (e === 'home') homes++;
+    if (e === 'done') end = e;
+  }
+  check('додому: ' + homes, lv.kind === 'home' && homes === lv.trips.length - 1 && end === 'done');
 }
 check('вибраний паровоз', core.makeLevel(3, 3, 9).loco === core.LOCOS[9] && core.load('{"loco":99}').loco === 99 && core.load('{}').loco === -1);
 { // числа понад десять — зрідка

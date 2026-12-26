@@ -81,8 +81,8 @@
   core.buttonAt = function (s) { return [s.u - 30, s.v - 62]; };
 
   // Що робимо на рівні. Приклади до десяти: спершу з двох чисел, далі з трьох.
-  const PLAN = ['count', 'word', 'sum', 'seq', 'pick', 'word', 'minus', 'pattern', 'sum', 'word', 'sum3', 'gap'];
-  const LATE = ['mix', 'word', 'pick', 'pattern', 'sum3', 'word', 'minus', 'seq', 'sum', 'word', 'pick', 'mix', 'gap', 'word', 'sum3'];
+  const PLAN = ['count', 'word', 'sum', 'seq', 'pick', 'word', 'minus', 'home', 'sum', 'word', 'load', 'pattern'];
+  const LATE = ['drop', 'word', 'mix', 'gap', 'pick', 'word', 'sum3', 'home', 'load', 'word', 'minus', 'pattern', 'drop', 'word', 'sum', 'seq', 'mix', 'word', 'home', 'sum3'];
   core.kindAt = function (c) { return c < PLAN.length ? PLAN[c] : LATE[(c - PLAN.length) % LATE.length]; };
   const seen = function (c, kinds) { let k = 0; for (let i = 0; i < c; i++) if (kinds.indexOf(core.kindAt(i)) >= 0) k++; return k; };
   const between = function (rng, a, b) { return a + Math.floor(rng() * (b - a + 1)); };
@@ -101,18 +101,20 @@
     const near = shuffled([x - 1, x + 1, x - 2, x + 2].filter(function (q) { return q > 0 && q <= 10; }), rng);
     return shuffled([x].concat(near.slice(0, ease ? 1 : 2)), rng);
   }
-  const SPAN = { count: [4, 8], sum: [3, 6], minus: [1, 5], sum3: [4, 8] };
+  const SPAN = { load: [3, 7], count: [4, 8], sum: [3, 6], minus: [1, 5], sum3: [4, 8] };
   function numbers(lv, k, c, rng) {
     const ease = lv.ease, used = [];
     const ops = (lv.kind === 'mix' ? ['sum', 'minus', 'sum3'] : [lv.kind, lv.kind, lv.kind]).map(function (op) { return ease && op === 'sum3' ? 'sum' : op; });
-    lv.cargo = core.CARGO[seen(c, ['count', 'sum', 'sum3', 'minus', 'mix']) % core.CARGO.length];
+    lv.cargo = core.CARGO[seen(c, ['count', 'sum', 'sum3', 'minus', 'mix', 'load', 'drop']) % core.CARGO.length];
     const many = Math.min(3, k), who = shuffled(Object.keys(core.WHO).filter(function (w) { return w !== 'baba'; }), rng);
     if (lv.cargo[0] === '🍎') who.splice(between(rng, 0, many - 1), 0, 'baba');
     lv.trips = ops.slice(0, many).map(function (op, i) {
-      const lo = op === 'sum' && c > 5 && !ease ? 5 : ease && op === 'sum' ? 2 : SPAN[op][0], hi = ease ? { count: 7, minus: 4 }[op] || (ease > 1 ? 5 : 6) : op === 'count' ? 8 : op === 'minus' ? (c < 7 ? 5 : 8) : c < 6 ? 6 : c < 12 && op === 'sum3' ? 8 : 10;
+      const lo = op === 'sum' && c > 5 && !ease ? 5 : ease && op === 'sum' ? 2 : SPAN[op][0], hi = ease ? { count: 7, minus: 4, load: 5 }[op] || (ease > 1 ? 5 : 6) : op === 'count' ? 8 : op === 'load' ? 7 : op === 'minus' ? (c < 7 ? 5 : 8) : c < 6 ? 6 : c < 12 && op === 'sum3' ? 8 : 10;
       const x = shuffled(range(lo, hi).filter(function (q) { return used.indexOf(q) < 0; }), rng)[0];
       used.push(x);
-      return Object.assign(task(op, x, c, rng, ease), { who: who[i] });
+      const q = Object.assign(task(op, x, c, rng, ease), { who: who[i] });
+      if (op === 'load') delete q.options; // відлічує сам, вибирати нема з чого
+      return q;
     });
     const rest = shuffled(range(1, 10).filter(function (q) { return used.indexOf(q) < 0; }), rng);
     return lv.trips.map(function (q) { return { num: q.answer, who: q.who }; })
@@ -129,6 +131,25 @@
       return q;
     });
     return more.concat(5).slice(0, k).map(function (b) { return { num: b, pic: pic }; });
+  }
+  // Роздаємо дорогою: повний вагончик меншає від станції до станції, і щоразу питаємо, скільки лишилося.
+  function drops(lv, k, c, rng) {
+    lv.cargo = core.CARGO[seen(c, ['count', 'sum', 'sum3', 'minus', 'mix', 'load', 'drop']) % core.CARGO.length];
+    const give = shuffled([1, 2, 3], rng).slice(0, k), who = shuffled(Object.keys(core.WHO).filter(function (w) { return w !== 'baba'; }), rng);
+    let on = give.reduce(function (a, b) { return a + b; }, 0) + between(rng, 1, lv.ease ? 1 : 3);
+    lv.trips = give.map(function (b, i) {
+      const q = { type: 'num', op: 'drop', parts: [on, b], answer: on - b, options: options(on - b, rng, lv.ease), who: who[i] };
+      on -= b;
+      return q;
+    });
+    return give.concat(4).slice(0, k).map(function (b, i) { return { num: b, who: who[i] }; });
+  }
+  // Розвозимо звірят додому: у кожного свій будиночок, рахувати не треба, лише дивитись і вести.
+  function homes(lv, k, c, rng) {
+    const who = shuffled(Object.keys(core.WHO).filter(function (w) { return w !== 'baba'; }), rng).slice(0, k);
+    lv.trips = who.map(function (w) { return { type: 'home', who: w }; });
+    lv.wagons = who.map(function (w, i) { return { who: w, color: core.COLORS[(i + lv.n) % core.COLORS.length][1] }; });
+    return who.map(function (w) { return { who: w }; });
   }
   // Слово з порожніми вагончиками: по кожну літеру їдемо на її станцію.
   function letters(lv, k, c, rng) {
@@ -191,7 +212,8 @@
     const rng = rngOf(c * 7 + 3), grid = c > 4 && c % 2 === 1 && !ease, k = c < 2 || ease > 1 ? 2 : grid || c < 12 || ease ? 3 : 4; // мережа на чотири станції вже заплутана
     const lv = { n: n, c: c, ease: ease, kind: core.kindAt(c), theme: core.THEMES[n % core.THEMES.length], loco: core.LOCOS[(loco >= 0 ? loco : n) % core.LOCOS.length], final: c < 2 ? 'balloons' : ['share', 'wash', 'balloons'][c % 3], edges: [], switches: [], stations: [], grid: grid };
     const gap = Math.min(grid ? 140 : 190, 400 / (k - 1)), top = W / 2 - gap * (k - 1) / 2 + 12;
-    const make = lv.kind === 'word' ? letters : lv.kind === 'pick' ? riders : ['seq', 'gap', 'pattern'].indexOf(lv.kind) >= 0 ? buildPlan : numbers;
+    lv.fresh = !seen(c, [lv.kind]); // уперше: веде рука
+    const make = lv.kind === 'word' ? letters : lv.kind === 'pick' ? riders : lv.kind === 'drop' ? drops : lv.kind === 'home' ? homes : ['seq', 'gap', 'pattern'].indexOf(lv.kind) >= 0 ? buildPlan : numbers;
     const sg = make(lv, k, c, rng), order = shuffled(range(0, k - 1), rng);
     // У мережі до середньої станції кілька доріг, тож перший рейс туди: там є що об'їжджати.
     if (grid) { const at = order.indexOf(0), t = order[1]; order[1] = 0; order[at] = t; }
@@ -341,7 +363,7 @@
 
   // --- рух ---
   // Стани: ready (у депо), go, block (чекає, доки приберуть перешкоду), arrive, back (здає до хибної
-  // стрілки), wait (стоїть перед нею), done.
+  // стрілки), wait (стоїть перед нею), home (вертається в депо мапою), done.
   core.createRun = function (lv) {
     const r = { lv: lv, trip: 0, state: 'ready', route: [lv.start], s: 0, speed: 0, wrong: 0, t: 0, need: null };
     const base = core.HEAD + 700; // нуль — початок першої ділянки, вона починається за краєм
@@ -349,7 +371,7 @@
     // Скільки вагончиків їде мапою: стільки ж, скільки дитина бачила в депо.
     function couple() {
       const q = lv.trips[r.trip];
-      r.cars = q.type !== 'num' ? Math.min(5, lv.wagons.length) : q.op === 'minus' ? 1 : q.parts.length;
+      r.cars = q.type === 'home' ? lv.trips.length - r.trip : q.type !== 'num' ? Math.min(5, lv.wagons.length) : q.op === 'minus' || q.op === 'drop' ? 1 : q.parts.length;
       r.length = core.LOCO + core.WAGON * r.cars;
     }
     couple();
@@ -401,7 +423,7 @@
     // Повертає подію: null, 'block', 'arrive', 'wrong', 'wait', 'resume'.
     r.update = function (dt) {
       r.t += dt;
-      const want = r.state === 'go' ? SPEED : r.state === 'back' ? -SPEED * 1.7 : 0;
+      const want = r.state === 'go' ? SPEED : r.state === 'back' ? -SPEED * 1.7 : r.state === 'home' ? -SPEED * 3.4 : 0;
       r.speed += Math.max(-420 * dt, Math.min(420 * dt, want - r.speed));
       if (r.state === 'wait') {
         r.speed = 0;
@@ -437,8 +459,14 @@
         if (r.s <= r.backTo) { r.s = r.backTo; r.speed = 0; trim(); r.state = 'wait'; r.t = 0; return 'wait'; }
         return null;
       }
+      if (r.state === 'home') { // мапою назад у депо, без зайвих екранів
+        r.s += r.speed * dt;
+        trim();
+        if (r.s <= base) { r.state = 'arrive'; r.leave(); return r.state === 'done' ? 'done' : 'home'; }
+      }
       return null;
     };
+    r.goHome = function () { if (r.state === 'arrive') { r.state = 'home'; r.t = 0; } };
     // Перша стрілка, що завела не туди.
     function astray() {
       let k = 1;
