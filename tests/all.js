@@ -45,9 +45,13 @@ for (let n = 0; n < N; n++) {
 console.log('між стрілками', Math.round(near), 'між станціями', Math.round(sta), 'найбільший злам колії', turn.toFixed(2));
 // --- завдання ---
 const words = [];
-for (let c = 0; c < N; c++) {
-  const lv = core.makeLevel(c);
-  if (lv.word) words.push(lv.word[0]);
+for (const ease of [0, 1, 2]) for (let c = 0; c < N; c++) {
+  const lv = core.makeLevel(c, c, -1, ease), usual = core.makeLevel(c);
+  check('полегшення не міняє завдання ' + c, lv.kind === usual.kind && lv.theme === usual.theme && (!lv.word || lv.word === usual.word));
+  if (ease) check('легше ' + c, lv.stations.length <= 4 - ease && !lv.grid && lv.trips.every((q) => !q.answer || q.type !== 'num' || q.answer <= 7 && q.parts.length < 3));
+  if (ease) lv.trips.forEach(({ st }, t) => { const w = core.wayTo(lv, st, lv.closed[t]); check('шлях ' + c, lv.edges[w[w.length - 1]].to.station === st); });
+  if (ease && lv.loose) check('вагончиків досить ' + c, lv.wagons.every((w, i) => lv.given.includes(i) || lv.loose.some((q) => core.same(q, w))));
+  if (lv.word && !ease) words.push(lv.word[0]);
   check('різні станції рейсів ' + c, new Set(lv.trips.map((q) => q.st)).size === lv.trips.length);
   lv.trips.forEach((q) => {
     const s = lv.stations[q.st].sign, at = c + ' ' + JSON.stringify(q);
@@ -61,7 +65,7 @@ for (let c = 0; c < N; c++) {
     }
     if (q.type === 'letter') check('літера ' + at, lv.word[0][q.at] === q.answer && s.text === q.answer && lv.wagons[q.at].hole);
     if (q.type === 'color') check('колір ' + at, s.color === q.color);
-    if (q.options) check('відповіді ' + at, q.options.length === 3 && new Set(q.options).size === 3 && q.options.filter((x) => x === q.answer).length === 1);
+    if (q.options) check('відповіді ' + at, q.options.length === (ease ? 2 : 3) && new Set(q.options).size === q.options.length && q.options.filter((x) => x === q.answer).length === 1);
   });
   if (lv.word) check('літер бракує ' + c, lv.trips.length > 1 && lv.wagons.filter((w) => w.hole).length === lv.trips.length);
 }
@@ -77,6 +81,18 @@ for (let c = 0; c < N; c++) { // потяг із пасажирами напов
     if (b.type === 'bridge') check('міст над річкою ' + c, Math.abs(core.at(lv.edges[b.edge], b.s).u - lv.river) < 8);
     check('не в тунелі ' + c, !lv.tunnel || lv.tunnel.edge !== b.edge);
   });
+}
+{ // полегшення: важкий рівень легшає одразу, вертаємось після двох легких
+  const p = core.load('{"level":15,"stars":9,"start":0}');
+  check('старе збереження', p.ease === 0 && p.calm === 0 && p.level === 15);
+  core.adapt(p, 6); check('важко — легшає', p.ease === 1);
+  core.adapt(p, 5); core.adapt(p, 9); check('не нижче другого', p.ease === 2);
+  core.adapt(p, 0); check('один легкий — ще ні', p.ease === 2);
+  core.adapt(p, 1); check('два легкі — назад', p.ease === 1);
+  const q = core.load(JSON.stringify(p)); core.adapt(q, 0); core.adapt(q, 0); core.adapt(q, 0);
+  check('вертається повністю', q.ease === 0);
+  core.adapt(q, 2); check('кілька промахів — звичайна гра', q.ease === 0);
+  core.makeLevel(6).trips.forEach((x) => check('перше віднімання в межах шести', x.parts[0] <= 6));
 }
 check('вибраний паровоз', core.makeLevel(3, 3, 9).loco === core.LOCOS[9] && core.load('{"loco":99}').loco === 99 && core.load('{}').loco === -1);
 { // числа понад десять — зрідка

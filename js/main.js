@@ -36,7 +36,7 @@
   // З пасажирами навпаки: enter → depart → run → give (сідають) → ask. Далі наступний рейс або final, party і gift.
   let state = 'menu';
   let t = 0, stateT = 0, idle = 0, lv = null, run = null, theme = THEMES.meadow, view = null;
-  let build = null, ask = null, give = null, fin = null, bits = [], smoke = [], floats = [], updateReady = false, chug = 0, shownT = 0, stars = [];
+  let build = null, ask = null, give = null, fin = null, bits = [], smoke = [], floats = [], updateReady = false, chug = 0, shownT = 0, stars = [], misses = 0; // misses — промахи й підказки за рівень
 
   function resize() {
     const w = window.innerWidth, h = window.innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 2), tall = h > w;
@@ -86,7 +86,8 @@
   function openLevel(first) {
     if (updateReady) { location.reload(); return; }
     core.merge(progress, read(KEY));
-    lv = core.makeLevel(progress.level, progress.level - progress.start, progress.loco);
+    lv = core.makeLevel(progress.level, progress.level - progress.start, progress.loco, progress.ease);
+    misses = 0;
     run = core.createRun(lv);
     theme = THEMES[lv.theme];
     build = lv.build ? { items: lv.loose.map(function (w, i) { return { w: w, i: i, on: false, slot: 0, t: 0, shake: 0 }; }) } : null;
@@ -169,7 +170,7 @@
     const q = ask.q, x = q.options[i], num = q.type === 'num';
     if (ask.doneT || ask.off.indexOf(i) >= 0) return;
     if (x !== q.answer) {
-      ask.wrong++; ask.off.push(i); ask.shake = 0.5; ask.bad = i;
+      misses++; ask.wrong++; ask.off.push(i); ask.shake = 0.5; ask.bad = i;
       audio.sfx('wrong');
       audio.speak(pick('Порахуймо разом!', 'Спробуємо ще раз!'));
       if (num) { ask.auto = true; ask.autoT = 1.4; ask.mark = 0; } else sayTask(true);
@@ -275,6 +276,7 @@
   function finishLevel() {
     core.merge(progress, read(KEY));
     progress.level = Math.max(progress.level, lv.n + 1); // друга вкладка могла пройти цей самий рівень
+    core.adapt(progress, misses);
     write(KEY, JSON.stringify(progress));
     if (root.stats) root.stats.level({ steam: 'Паровоз', diesel: 'Тепловоз', fast: 'Швидкий потяг' }[lv.loco.shape]);
     audio.sfx('win');
@@ -475,7 +477,7 @@
     if (build.doneT) return;
     const it = build.items.filter(function (q) { const a = loosePos(q); return !q.on && Math.abs(a[0] - p[0]) < 58 * a[2] && p[1] > a[1] - 100 * a[2] && p[1] < a[1] + 30 * a[2]; })[0];
     if (!it) { spark(p[0], p[1], 6, GOLD); return; }
-    if (!core.same(it.w, lv.wagons[nextSlot()])) { it.shake = 0.5; audio.sfx('wrong'); return; }
+    if (!core.same(it.w, lv.wagons[nextSlot()])) { misses++; it.shake = 0.5; audio.sfx('wrong'); return; }
     hitch(it);
   }
   function hitch(it) {
@@ -507,7 +509,7 @@
     if (state === 'enter' && run.job().op === 'pick') { if (stateT > 2) { audio.sfx('train'); setState('depart'); } } else if (state === 'enter' && stateT > 1.1) setState(ask ? 'ask' : 'build');
     if (state === 'build') {
       build.items.forEach(function (it) { it.t += dt; if (it.shake > 0) it.shake -= dt; });
-      if (!build.doneT && idle > 18) { const h = helpItem(); idle = 8; if (h) hitch(h); }
+      if (!build.doneT && idle > 18) { const h = helpItem(); idle = 8; if (h) { misses++; hitch(h); } }
       if (build.doneT && t - build.doneT > 2.4) { audio.sfx('train'); setState('depart'); }
     }
     if (state === 'ask') askStep(dt);
@@ -534,7 +536,7 @@
         ask.autoT = 0.95; // щоб число встигло прозвучати
       }
     } else if (idle > 11 && !ask.helped) {
-      ask.helped = true;
+      ask.helped = true; misses++;
       if (ask.q.type === 'num') { ask.auto = true; ask.mark = 0; ask.autoT = 0.3; audio.speak(pick('Торкайся вагончика й рахуй!', 'Порахуймо разом!', 'Порахуй...')); } else { idle = 6; sayTask(); }
     } else if (idle > 26) answer(ask.q.options.indexOf(ask.q.answer)); // зовсім не знає — покажемо
   }
@@ -563,6 +565,7 @@
     if (!e) return;
     if (e === 'block') { audio.sfx('train'); audio.speak(BLOCK[run.block().type][1]); idle = 0; }
     else if (e === 'wrong') {
+      misses++;
       audio.sfx('wrong');
       audio.speak('Ой, не туди! Їдемо назад!');
       const last = lv.edges[run.route[run.route.length - 1]].to.station;

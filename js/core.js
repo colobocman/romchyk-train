@@ -89,29 +89,30 @@
   const range = function (a, b) { return Array.from({ length: b - a + 1 }, function (_, i) { return a + i; }); };
 
   // Приклад із відповіддю x; parts — скільки чого лежить у вагончиках (у відніманні: було й забрали).
-  function task(op, x, c, rng) {
+  function task(op, x, c, rng, ease) {
     let parts = [x];
     if (op === 'sum') { const a = between(rng, 1, x - 1); parts = [a, x - a]; }
     if (op === 'sum3') { const a = between(rng, 1, Math.min(5, x - 2)), b = between(rng, 1, Math.min(5, x - a - 1)); parts = [a, b, x - a - b]; }
-    if (op === 'minus') { const b = between(rng, 1, Math.min(4, (c < 6 ? 6 : 10) - x)); parts = [x + b, b]; }
-    return { type: 'num', op: op, parts: parts, answer: x, options: options(x, rng) };
+    if (op === 'minus') { const b = between(rng, 1, Math.min(4, (c < 7 || ease ? 6 : 10) - x)); parts = [x + b, b]; }
+    return { type: 'num', op: op, parts: parts, answer: x, options: options(x, rng, ease) };
   }
-  // Три відповіді поруч одна з одною.
-  function options(x, rng) {
+  // Три відповіді поруч одна з одною; коли важко — дві.
+  function options(x, rng, ease) {
     const near = shuffled([x - 1, x + 1, x - 2, x + 2].filter(function (q) { return q > 0 && q <= 10; }), rng);
-    return shuffled([x].concat(near.slice(0, 2)), rng);
+    return shuffled([x].concat(near.slice(0, ease ? 1 : 2)), rng);
   }
   const SPAN = { count: [4, 8], sum: [3, 6], minus: [1, 5], sum3: [4, 8] };
   function numbers(lv, k, c, rng) {
-    const ops = lv.kind === 'mix' ? ['sum', 'minus', 'sum3'] : [lv.kind, lv.kind, lv.kind], used = [];
+    const ease = lv.ease, used = [];
+    const ops = (lv.kind === 'mix' ? ['sum', 'minus', 'sum3'] : [lv.kind, lv.kind, lv.kind]).map(function (op) { return ease && op === 'sum3' ? 'sum' : op; });
     lv.cargo = core.CARGO[seen(c, ['count', 'sum', 'sum3', 'minus', 'mix']) % core.CARGO.length];
     const many = Math.min(3, k), who = shuffled(Object.keys(core.WHO).filter(function (w) { return w !== 'baba'; }), rng);
     if (lv.cargo[0] === '🍎') who.splice(between(rng, 0, many - 1), 0, 'baba');
     lv.trips = ops.slice(0, many).map(function (op, i) {
-      const lo = op === 'sum' && c > 5 ? 5 : SPAN[op][0], hi = op === 'count' ? 8 : op === 'minus' ? (c < 6 ? 5 : 8) : c < 6 ? 6 : c < 12 && op === 'sum3' ? 8 : 10;
+      const lo = op === 'sum' && c > 5 && !ease ? 5 : ease && op === 'sum' ? 2 : SPAN[op][0], hi = ease ? { count: 7, minus: 4 }[op] || (ease > 1 ? 5 : 6) : op === 'count' ? 8 : op === 'minus' ? (c < 7 ? 5 : 8) : c < 6 ? 6 : c < 12 && op === 'sum3' ? 8 : 10;
       const x = shuffled(range(lo, hi).filter(function (q) { return used.indexOf(q) < 0; }), rng)[0];
       used.push(x);
-      return Object.assign(task(op, x, c, rng), { who: who[i] });
+      return Object.assign(task(op, x, c, rng, ease), { who: who[i] });
     });
     const rest = shuffled(range(1, 10).filter(function (q) { return used.indexOf(q) < 0; }), rng);
     return lv.trips.map(function (q) { return { num: q.answer, who: q.who }; })
@@ -119,11 +120,11 @@
   }
   // Забираємо пасажирів: на кожній станції сідає ще кілька, і потяг наповнюється від рейсу до рейсу.
   function riders(lv, k, c, rng) {
-    const pic = core.RIDERS[seen(c, ['pick']) % core.RIDERS.length], more = shuffled(c < 12 ? [1, 2, 3] : [2, 3, 4], rng);
-    let on = c < 12 ? between(rng, 1, 2) : 1;
+    const pic = core.RIDERS[seen(c, ['pick']) % core.RIDERS.length], more = shuffled(c < 12 || lv.ease ? [1, 2, 3] : [2, 3, 4], rng).slice(0, k);
+    let on = lv.ease ? 1 : c < 12 ? between(rng, 1, 2) : 1;
     lv.cargo = [pic, 'Забери пасажирів!'];
     lv.trips = more.map(function (b) {
-      const q = { type: 'num', op: 'pick', parts: [on, b], answer: on + b, options: options(on + b, rng) };
+      const q = { type: 'num', op: 'pick', parts: [on, b], answer: on + b, options: options(on + b, rng, lv.ease) };
       on += b;
       return q;
     });
@@ -136,13 +137,13 @@
     const w = lv.word[0].split(''), fit = shuffled(range(0, w.length - 1), rng), holes = [];
     if (no < 3) fit.sort(function (a, b) { return (b % 3 === 0) - (a % 3 === 0) || a - b; }); // спершу перша й остання
     fit.forEach(function (i) {
-      if (holes.length < (no < 8 ? 2 : Math.min(3, k)) && core.LETTERS.indexOf(w[i]) >= 0 && !holes.some(function (q) { return w[q] === w[i]; })) holes.push(i);
+      if (holes.length < (no < 8 || lv.ease ? 2 : Math.min(3, k)) && core.LETTERS.indexOf(w[i]) >= 0 && !holes.some(function (q) { return w[q] === w[i]; })) holes.push(i);
     });
     holes.sort(function (a, b) { return a - b; });
     const twin = { 'І': 'И', 'И': 'І' }; // «кіт» і «кит» не плутаємо
     lv.trips = holes.map(function (at) {
       const l = w[at], other = shuffled(core.LETTERS.filter(function (q) { return q !== l && q !== twin[l]; }), rng);
-      return { type: 'letter', at: at, answer: l, options: shuffled([l].concat(other.slice(0, 2)), rng) };
+      return { type: 'letter', at: at, answer: l, options: shuffled([l].concat(other.slice(0, lv.ease ? 1 : 2)), rng) };
     });
     lv.wagons = w.map(function (l, i) { return { text: l, hole: holes.indexOf(i) >= 0, color: core.COLORS[(i + lv.n) % core.COLORS.length][1] }; });
     const free = shuffled(core.LETTERS.filter(function (q) { return w.indexOf(q) < 0; }), rng);
@@ -164,13 +165,13 @@
       extra = [Object.assign({}, q[3])];
     } else {
       // Понад десять — зрідка й лише поруч із десяткою: 8, 9, 10, 11, 12.
-      const teens = c > 11 && round % 3 === 2, two = c > 11 && round % 3 === 1, back = bk === 'seq' && c > 11 && round % 2 === 1;
+      const late = c > 11 && !lv.ease, teens = late && round % 3 === 2, two = late && round % 3 === 1, back = bk === 'seq' && late && round % 2 === 1;
       const first = teens ? 8 : two ? 2 : between(rng, 1, 6);
       const row = Array.from({ length: 5 }, function (_, i) { return first + i * (two ? 2 : 1); });
       if (back) row.reverse();
       lv.wagons = row.map(numb);
       lv.given = bk === 'gap' ? [0, 2, 4] : [0, 1];
-      extra = shuffled(range(1, 10).filter(function (x) { return row.indexOf(x) < 0; }), rng).slice(0, bk === 'gap' ? 2 : 1).map(numb);
+      extra = shuffled(range(1, 10).filter(function (x) { return row.indexOf(x) < 0; }), rng).slice(0, bk === 'gap' && !lv.ease ? 2 : 1).map(numb);
     }
     lv.wagons.forEach(paint);
     const need = lv.wagons.filter(function (_, i) { return lv.given.indexOf(i) < 0; });
@@ -183,10 +184,12 @@
   core.same = function (a, b) { return a.text ? a.text === b.text : a.key === b.key; };
 
   // n — номер рівня для дитини (світ, паровоз), c — котрий він за складністю.
-  core.makeLevel = function (n, c, loco) {
+  // ease — 0, 1 або 2: наскільки полегшити. Вид завдання той самий, а чисел, станцій і відповідей менше.
+  core.makeLevel = function (n, c, loco, ease) {
     if (c === undefined) c = n;
-    const rng = rngOf(c * 7 + 3), grid = c > 4 && c % 2 === 1, k = c < 2 ? 2 : grid || c < 12 ? 3 : 4; // мережа на чотири станції вже заплутана
-    const lv = { n: n, c: c, kind: core.kindAt(c), theme: core.THEMES[n % core.THEMES.length], loco: core.LOCOS[(loco >= 0 ? loco : n) % core.LOCOS.length], final: c < 2 ? 'balloons' : ['share', 'wash', 'balloons'][c % 3], edges: [], switches: [], stations: [], grid: grid };
+    ease = ease || 0;
+    const rng = rngOf(c * 7 + 3), grid = c > 4 && c % 2 === 1 && !ease, k = c < 2 || ease > 1 ? 2 : grid || c < 12 || ease ? 3 : 4; // мережа на чотири станції вже заплутана
+    const lv = { n: n, c: c, ease: ease, kind: core.kindAt(c), theme: core.THEMES[n % core.THEMES.length], loco: core.LOCOS[(loco >= 0 ? loco : n) % core.LOCOS.length], final: c < 2 ? 'balloons' : ['share', 'wash', 'balloons'][c % 3], edges: [], switches: [], stations: [], grid: grid };
     const gap = Math.min(grid ? 140 : 190, 400 / (k - 1)), top = W / 2 - gap * (k - 1) / 2 + 12;
     const make = lv.kind === 'word' ? letters : lv.kind === 'pick' ? riders : ['seq', 'gap', 'pattern'].indexOf(lv.kind) >= 0 ? buildPlan : numbers;
     const sg = make(lv, k, c, rng), order = shuffled(range(0, k - 1), rng);
@@ -461,12 +464,20 @@
   // --- прогрес ---
   // start — з якого рівня почалася ця версія гри: номер рівня росте далі, а завдання йдуть від найпростіших.
   core.load = function (str) {
-    const p = { level: 0, stars: 0, start: 0, loco: -1 }, fine = function (x) { return typeof x === 'number' && x >= 0 && x < 1e6; };
+    const p = { level: 0, stars: 0, start: 0, loco: -1, ease: 0, calm: 0 }, fine = function (x) { return typeof x === 'number' && x >= 0 && x < 1e6; };
     try {
       const d = JSON.parse(str) || {};
       Object.keys(p).forEach(function (k) { if (fine(d[k])) p[k] = Math.floor(d[k]); });
+      p.ease = Math.min(2, p.ease);
       if (!fine(d.start) || p.start > p.level) p.start = p.level;
     } catch (e) { /* зіпсоване збереження — починаємо спочатку */ }
+    return p;
+  };
+  // Рівень пройдено: misses — скільки було промахів і підказок. Важко — наступні легші, два легкі поспіль — вертаємось.
+  core.adapt = function (p, misses) {
+    if (misses > 2) { p.ease = Math.min(2, p.ease + 1); p.calm = 0; }
+    else if (misses > 1) p.calm = 0;
+    else if (p.ease && ++p.calm > 1) { p.ease--; p.calm = 0; }
     return p;
   };
   // Дві вкладки: беремо більше з обох.
