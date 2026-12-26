@@ -33,7 +33,7 @@
     const w = window.innerWidth, h = window.innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 2), tall = h > w;
     canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
     const bw = tall ? core.W : core.L, bh = tall ? core.L : core.W, s = Math.min(w / bw, h / bh);
-    view = { tall: tall, s: s, k: s * dpr, w: w / s, h: h / s, ox: (w / s - bw) / 2, oy: (h / s - bh) / 2, bw: bw, bh: bh };
+    view = { sw: w, sh: h, top: $('safe').offsetHeight / s, right: $('safe').offsetWidth / s, /* смуги з вирізом камери */ tall: tall, s: s, k: s * dpr, w: w / s, h: h / s, ox: (w / s - bw) / 2, oy: (h / s - bh) / 2, bw: bw, bh: bh };
     if (lv) paintGround();
   }
   // Дошка → екран: на вертикальному екрані потяг їде знизу вгору.
@@ -642,7 +642,7 @@
   // Скільки рейсів уже зроблено.
   function drawDots() {
     const n = lv.trips.length, low = view.tall && state === 'run'; // на мапі вгорі стоять станції
-    const x = low ? 122 - view.ox * 0.5 + (n - 1) * 20 : -view.ox + view.w - 26, y = low ? 952 : -view.oy + 30;
+    const x = low ? 122 - view.ox * 0.5 + (n - 1) * 20 : -view.ox + view.w - 26 - view.right, y = low ? 952 : -view.oy + 30 + view.top;
     if (n > 1) lv.trips.forEach(function (_, i) {
       const done = i < run.trip || run.state === 'done';
       art.star(x - (n - 1 - i) * 40, y, 17); ctx.fillStyle = done ? '#ffd000' : 'rgba(255,255,255,.75)'; ctx.fill(); ctx.strokeStyle = done ? '#c77800' : i === run.trip ? '#fb8c00' : 'rgba(0,0,0,.15)'; ctx.lineWidth = 3; ctx.stroke();
@@ -877,6 +877,7 @@
     requestAnimationFrame(frame); // першим: один збій кадру не зупиняє гру
     const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
     last = now;
+    if (view.sw !== window.innerWidth || view.sh !== window.innerHeight) resize(); // iPhone після повороту повідомляє розмір із запізненням
     update(dt);
     draw();
   }
@@ -899,7 +900,8 @@
   if (progress.level) $('level').textContent = 'Рівень ' + (progress.level + 1);
 
   canvas.addEventListener('pointerdown', down);
-  window.addEventListener('pointerdown', function () { audio.wake(); }, true);
+  // iPhone зараховує дотик лише тоді, коли палець відпустили: самого pointerdown замало, щоб повернути звук після дзвінка.
+  ['pointerdown', 'pointerup', 'touchend'].forEach(function (n) { window.addEventListener(n, function () { audio.wake(); }, true); });
   ['touchstart', 'touchmove'].forEach(function (n) { canvas.addEventListener(n, function (e) { e.preventDefault(); }, { passive: false }); });
   document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
   document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
@@ -908,6 +910,7 @@
     if (state === 'run') go(); else if (state === 'gift' && !$('next').hidden) openLevel();
   });
   window.addEventListener('resize', resize);
+  if (window.ResizeObserver) new ResizeObserver(resize).observe($('safe')); // виріз камери міняє місце після повороту
   document.addEventListener('visibilitychange', function () {
     audio.setHidden(document.hidden);
     if (document.hidden || !lv) return;
