@@ -59,6 +59,12 @@
       if (k.shape === 'steam') { dot(14, 0, 11, '#37474f'); dot(14, 0, 6.5, '#11181c'); box(-5, -w / 2, 5, w, 0, k.trim); } // труба
       else { box(-4, -11, 32, 22, 6, k.trim); [2, 10, 18].forEach(function (x) { box(x, -8, 4, 16, 2, 'rgba(0,0,0,.25)'); }); }
     }
+    if (k.extra === 'ears') { tri([-30, -23, -22, -36, -12, -23], k.cab); tri([-30, 23, -22, 36, -12, 23], k.cab); }
+    if (k.extra === 'spikes') [-30, -14, 2, 18].forEach(function (x) { tri([x - 7, -5, x + 9, 0, x - 7, 5], '#2e7d32'); });
+    if (k.extra === 'fins') { tri([-38, -20, -46, -38, -12, -20], k.trim); tri([-38, 20, -46, 38, -12, 20], k.trim); }
+    if (k.extra === 'wings') [-1, 1].forEach(function (d) { c.beginPath(); c.ellipse(-4, d * 26, 17, 10, d * -0.4, 0, 7); c.fillStyle = 'rgba(225,245,254,.92)'; c.fill(); });
+    if (k.extra === 'lamp') { const on = Math.sin(t * 8) > 0; dot(-2, -7, 6, on ? '#ff1744' : '#7f1d1d'); dot(-2, 7, 6, on ? '#0d47a1' : '#448aff'); }
+    if (k.extra === 'horn') tri([22, -5, 44, 0, 22, 5], '#ffd54f');
     [-10, 10].forEach(function (y) { dot(len / 2 - 9, y, 8, '#fff'); dot(len / 2 - 6, y, 4, '#1d3557'); }); // очі дивляться вперед
     dot(len / 2 + 2, 0, 5, '#ffe066');
   };
@@ -74,6 +80,16 @@
     dot(x, y, r, '#263238'); dot(x, y, r * 0.55, '#b0bec5');
     c.strokeStyle = '#546e7a'; c.lineWidth = 3;
     for (let i = 0; i < 3; i++) { const a = spin + i * 2.094; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * r * 0.5, y + Math.sin(a) * r * 0.5); c.stroke(); }
+  }
+  function tri(a, fill) { c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(a[2], a[3]); c.lineTo(a[4], a[5]); c.closePath(); c.fillStyle = fill; c.fill(); }
+  // Вуха, гребінь, крила: кожен новий паровоз має характер.
+  function extraSide(k, t) {
+    if (k.extra === 'ears') { tri([18, -102, 26, -128, 40, -102], k.cab); tri([48, -102, 62, -128, 70, -102], k.cab); tri([24, -104, 28, -118, 35, -104], '#ffccbc'); tri([54, -104, 61, -118, 65, -104], '#ffccbc'); c.strokeStyle = '#5d4037'; c.lineWidth = 2; [-3, 3].forEach(function (d) { c.beginPath(); c.moveTo(-58, -44 + d); c.lineTo(-80, -46 + d * 2.4); c.stroke(); }); }
+    if (k.extra === 'spikes') { [-34, -12, 10, 32, 54].forEach(function (x) { tri([x - 12, -84, x, -106, x + 12, -84], k.trim); }); tri([68, -60, 94, -78, 70, -34], k.body); }
+    if (k.extra === 'fins') { tri([30, -86, 66, -116, 68, -86], k.trim); tri([44, -34, 74, -8, 72, -40], k.trim); const f = 14 + Math.sin(t * 20) * 6; tri([70, -72, 82 + f, -56, 70, -40], '#ff9800'); tri([70, -64, 74 + f * 0.6, -56, 70, -48], '#ffeb3b'); }
+    if (k.extra === 'wings') { const w = Math.sin(t * 18) * 0.25; [0, 1].forEach(function (i) { c.save(); c.translate(-14 + i * 14, -72); c.rotate(-0.5 + i * 0.7 + w); c.beginPath(); c.ellipse(0, -20, 11, 23, 0, 0, 7); c.fillStyle = 'rgba(225,245,254,.92)'; c.fill(); c.strokeStyle = '#90a4ae'; c.lineWidth = 2; c.stroke(); c.restore(); }); }
+    if (k.extra === 'lamp') { box(-32, -98, 30, 14, 5, '#cfd8dc'); const on = Math.sin(t * 8) > 0; dot(-25, -100, 7, on ? '#ff1744' : '#7f1d1d'); dot(-10, -100, 7, on ? '#0d47a1' : '#448aff'); }
+    if (k.extra === 'horn') { tri([-26, -66, -20, -100, -12, -66], '#ffd54f'); ['#ef5350', '#ffca28', '#66bb6a', '#42a5f5'].forEach(function (q, i) { c.beginPath(); c.arc(76, -62 + i * 9, 13, -1.6, 1.2); c.strokeStyle = q; c.lineWidth = 6; c.stroke(); }); }
   }
   art.locoSide = function (k, spin, t) {
     if (k.shape === 'steam') {
@@ -96,6 +112,7 @@
       [-26, -6].forEach(function (x) { dot(x, -62, 7, '#fff'); dot(x - 2, -62, 3.6, '#1d3557'); });
       [34, 52].forEach(function (x) { box(x, -76, 13, 20, 4, '#bde0fe'); });
     }
+    if (k.extra) extraSide(k, t);
     c.beginPath(); c.arc(-56, -34, 9, 1.4, 2.9); c.strokeStyle = 'rgba(60,0,0,.55)'; c.lineWidth = 4; c.lineCap = 'round'; c.stroke();
     dot(k.shape === 'fast' ? -76 : -64, k.shape === 'fast' ? -28 : -48, 7, '#ffe066');
     if (k.shape !== 'fast') { c.beginPath(); c.moveTo(-62, -20); c.lineTo(-82, -2); c.lineTo(-58, -2); c.closePath(); c.fillStyle = '#90a4ae'; c.fill(); }
@@ -127,9 +144,52 @@
     box(-w / 2, -h / 2 + 4, w, h, 6, '#fff8e7', aim ? '#fb8c00' : 'rgba(0,0,0,.18)', aim ? 5 : 3);
     c.beginPath(); c.moveTo(-w / 2 - 8, -h / 2 + 7); c.lineTo(0, -h / 2 - 27); c.lineTo(w / 2 + 8, -h / 2 + 7); c.closePath(); c.fillStyle = roof; c.fill(); c.strokeStyle = 'rgba(0,0,0,.2)'; c.lineWidth = 3; c.stroke();
     if (g.who) { art.pic(root.core.WHO[g.who][0], g.num > 9 ? -33 : -27, 7, g.num > 9 ? 42 : 48); art.text(String(g.num), 29, 8, g.num > 9 ? 36 : 48, '#1d3557'); }
+    else if (g.pic) { art.pic(g.pic, -27, 7, 48); art.text(String(g.num), 29, 8, 48, '#1d3557'); } // скільки пасажирів чекає
     else if (g.text) art.text(g.text, 0, 8, 56, '#1d3557');
     else { box(-15, 2, 30, 33, 5, roof); box(-w / 2 + 9, 6, 20, 20, 4, '#90caf9'); box(w / 2 - 29, 6, 20, 20, 4, '#90caf9'); }
     if (s.served) { dot(w / 2 - 2, -h / 2 + 2, 15, '#43a047'); c.beginPath(); c.moveTo(w / 2 - 9, -h / 2 + 2); c.lineTo(w / 2 - 4, -h / 2 + 8); c.lineTo(w / 2 + 6, -h / 2 - 5); c.strokeStyle = '#fff'; c.lineWidth = 5; c.lineCap = 'round'; c.stroke(); }
+  };
+  // --- дорогою ---
+  art.bridge = function (x, y, a) { // поруччя над річкою, уздовж колії
+    c.save(); c.translate(x, y); c.rotate(a);
+    [-31, 31].forEach(function (o) { box(-58, o - 5, 116, 10, 5, '#c1440e', '#7f2a06', 2); [-46, 0, 46].forEach(function (q) { dot(q, o, 7, '#ffd54f'); }); });
+    c.restore();
+  };
+  art.portal = function (x, y, a) { // вхід у тунель
+    c.save(); c.translate(x, y); c.rotate(a);
+    box(-13, -38, 26, 76, 10, '#78909c', '#455a64', 4); box(-8, -27, 16, 54, 8, '#263238');
+    c.restore();
+  };
+  art.hill = function (x, y, color, pic) {
+    c.beginPath(); c.ellipse(x, y + 6, 60, 58, 0, 0, 7); c.fillStyle = 'rgba(0,0,0,.2)'; c.fill();
+    c.beginPath(); c.ellipse(x, y, 56, 54, 0, 0, 7); c.fillStyle = color; c.fill(); c.strokeStyle = 'rgba(0,0,0,.2)'; c.lineWidth = 4; c.stroke();
+    c.beginPath(); c.ellipse(x - 8, y - 12, 32, 26, 0, 0, 7); c.fillStyle = 'rgba(255,255,255,.22)'; c.fill();
+    art.pic(pic, x - 16, y - 14, 34); art.pic(pic, x + 20, y + 12, 28);
+  };
+  art.drawbridge = function (k) { // k: 0 — розведено, 1 — опущено
+    if (k >= 1) return;
+    box(-34, -27, 68, 54, 0, '#4aa3d8');
+    [-1, 1].forEach(function (d) {
+      c.save(); c.translate(d * 38, 0); c.scale(0.35 + 0.65 * k, 1);
+      box(d < 0 ? 0 : -38, -28, 38, 56, 4, '#dcab6b', '#9a6430', 4); c.restore();
+      box(d * 40 - 5, -36, 10, 72, 4, '#e53935', '#fff', 3);
+    });
+  };
+  art.light = function (green, t) { // світлофор поруч із колією
+    dot(0, 4, 46, 'rgba(0,0,0,.18)'); box(-26, -46, 52, 92, 20, '#37474f', '#fff', 5);
+    const on = 0.75 + Math.sin(t * 7) * 0.25;
+    c.globalAlpha = green ? 0.25 : on; dot(0, -20, 17, '#ff1744'); c.globalAlpha = green ? 1 : 0.25; dot(0, 20, 17, '#00e676'); c.globalAlpha = 1;
+  };
+  art.heap = function (color, pic) {
+    dot(0, 8, 50, 'rgba(0,0,0,.15)');
+    [[-24, 10, 26], [24, 10, 26], [0, 16, 28], [-10, -10, 28], [14, -8, 24]].forEach(function (q) { dot(q[0], q[1], q[2], color); });
+    [[-20, 0], [18, 8], [2, -16]].forEach(function (q) { art.pic(pic, q[0], q[1], 24); });
+  };
+  art.balloon = function (x, y, r, color) {
+    c.beginPath(); c.moveTo(x, y + r); c.quadraticCurveTo(x + r * 0.3, y + r * 1.5, x, y + r * 1.9); c.strokeStyle = 'rgba(80,80,80,.6)'; c.lineWidth = Math.max(2, r * 0.06); c.stroke();
+    c.beginPath(); c.moveTo(x, y + r * 0.98); c.lineTo(x - r * 0.16, y + r * 1.2); c.lineTo(x + r * 0.16, y + r * 1.2); c.closePath(); c.fillStyle = color; c.fill();
+    c.beginPath(); c.ellipse(x, y, r * 0.86, r, 0, 0, 7); c.fillStyle = color; c.fill(); c.strokeStyle = 'rgba(0,0,0,.15)'; c.lineWidth = Math.max(2, r * 0.06); c.stroke();
+    c.beginPath(); c.ellipse(x - r * 0.3, y - r * 0.4, r * 0.16, r * 0.28, 0.5, 0, 7); c.fillStyle = 'rgba(255,255,255,.65)'; c.fill();
   };
   root.art = art;
 })(window.RG = window.RG || {});

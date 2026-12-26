@@ -54,9 +54,9 @@ for (let c = 0; c < N; c++) {
     if (q.type === 'num') {
       const sum = q.op === 'minus' ? q.parts[0] - q.parts[1] : q.parts.reduce((a, b) => a + b, 0);
       check('приклад ' + at, sum === q.answer && q.answer >= 1 && q.parts.every((x) => x >= 1 && x <= 10) && q.answer <= 10);
-      check('скільки чисел ' + at, q.parts.length === { count: 1, sum: 2, minus: 2, sum3: 3 }[q.op]);
+      check('скільки чисел ' + at, q.parts.length === { count: 1, sum: 2, minus: 2, sum3: 3, pick: 2 }[q.op]);
       check('до перших восьми рівнів лише два числа ' + at, c >= 8 || q.parts.length < 3);
-      check('станція з відповіддю ' + at, s.num === q.answer && s.who === q.who && core.WHO[q.who]);
+      check('станція з відповіддю ' + at, q.op === 'pick' ? s.num === q.parts[1] && s.pic === lv.cargo[0] : s.num === q.answer && s.who === q.who && core.WHO[q.who]);
       check('бабусі — лише яблука ' + at, q.who !== 'baba' || lv.cargo[0] === '🍎');
     }
     if (q.type === 'letter') check('літера ' + at, lv.word[0][q.at] === q.answer && s.text === q.answer && lv.wagons[q.at].hole);
@@ -67,6 +67,18 @@ for (let c = 0; c < N; c++) {
 }
 check('спершу найрідніші слова: ' + words.slice(0, 4), words.slice(0, 4).join() === 'ТАТО,МАМА,БАБА,РОМЧИК');
 check('слова на 3–4 літери', core.WORDS.every((w) => w[0] === 'РОМЧИК' || (w[0].length > 2 && w[0].length < 5)));
+for (let c = 0; c < N; c++) { // потяг із пасажирами наповнюється від станції до станції
+  const lv = core.makeLevel(c);
+  if (lv.kind === 'pick') lv.trips.forEach((q, i) => check('пасажири ' + c, !i || q.parts[0] === lv.trips[i - 1].answer));
+  check('кінцева станція ' + c, ['wash', 'balloons', 'share'].includes(lv.final));
+  if (lv.river) check('міст не під стрілкою ' + c, lv.switches.every((s) => Math.abs(s.u - lv.river) > 60));
+  lv.blocks.forEach((b) => {
+    check('на рейс одна пригода ' + c, lv.blocks.filter((x) => x.trip === b.trip).length === 1);
+    if (b.type === 'bridge') check('міст над річкою ' + c, Math.abs(core.at(lv.edges[b.edge], b.s).u - lv.river) < 8);
+    check('не в тунелі ' + c, !lv.tunnel || lv.tunnel.edge !== b.edge);
+  });
+}
+check('вибраний паровоз', core.makeLevel(3, 3, 9).loco === core.LOCOS[9] && core.load('{"loco":99}').loco === 99 && core.load('{}').loco === -1);
 { // числа понад десять — зрідка
   let big = 0;
   for (let c = 0; c < N; c++) if ((core.makeLevel(c).wagons || []).some((w) => w.num > 10)) big++;
@@ -105,10 +117,13 @@ check('збереження: дві вкладки', core.merge(core.load('{"lev
 const fs = require('fs'), path = require('path');
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 const voice = require('../js/voice-data.js'), main = read('js/main.js'), html = read('index.html'), sw = read('sw.js');
+// Записи, що вже лежать у сусідньому репозиторії: до гри вони потрапляють із tools/build.py.
+const libFile = path.join(__dirname, '../../romchyk-racing/tools/voice/extra.json');
+const lib = fs.existsSync(libFile) ? JSON.parse(fs.readFileSync(libFile, 'utf8')) : {};
 const src = main + read('js/core.js');
 // Ще не начитане гра обходить через pick(нове, начитане); решта записів мусить бути.
-const soon = new Set([...main.matchAll(/pick\('([^']+)', /g)].map((m) => m[1]).concat('Баба!', 'Ромчик!', 'Порахуймо разом!', read('voice-wants.md').trim().split('\n')));
-[...src.matchAll(/'([А-ЯІЇЄҐ][^']*(?:!|\?|\.\.\.))'/g)].forEach((m) => check('запис: ' + m[1], voice[m[1]] || soon.has(m[1])));
+const soon = new Set([...main.matchAll(/pick\('([^']+)', /g)].map((m) => m[1]).concat('Баба!', 'Ромчик!', read('voice-wants.md').trim().split('\n')));
+[...src.matchAll(/'([А-ЯІЇЄҐ][^']*(?:!|\?|\.\.\.))'/g)].forEach((m) => check('запис: ' + m[1], voice[m[1]] || soon.has(m[1]) || lib[m[1]]));
 core.LETTERS.forEach((l) => check('літера ' + l, voice[l]));
 core.WORDS.forEach((w) => check('слово ' + w[0], voice[core.wordKey(w)] || soon.has(core.wordKey(w))));
 for (let i = 1; i < 10; i++) check('сума ' + i, voice[i + ' плюс'] && (i < 2 || voice[i + ' мінус']) && voice[i + '?'] && voice[i + '!']);
