@@ -193,7 +193,7 @@
     audio.sfx('clank');
     audio.speak(give.q.answer);
     run.lastLetter = run.trip === lv.trips.length - 1;
-    if (run.lastLetter) audio.speak([core.wordKey(lv.word)], true);
+    if (run.lastLetter) { audio.speak([core.wordKey(lv.word)], true); if (root.stats) root.stats.word(lv.word[0]); }
     audio.speak(run.lastLetter ? pick('Слово готове!', 'Ура!') : PRAISE[run.trip % 4], true);
     give.endT = t;
   }
