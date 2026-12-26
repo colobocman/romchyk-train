@@ -23,9 +23,11 @@
   const write = function (k, v) { try { store.setItem(k, v); } catch (e) { /* без збереження */ } };
 
   const progress = core.load(read(KEY));
-  let state = 'menu'; // menu, enter, build, depart, run, unload, party, gift
+  // Рейс: enter → ask (порахуй або вибери літеру) чи build (збери потяг) → depart → run (мапа) → give (віддай).
+  // Далі наступний рейс або party і gift.
+  let state = 'menu';
   let t = 0, stateT = 0, idle = 0, lv = null, run = null, theme = THEMES.meadow, view = null;
-  let build = null, unload = null, bits = [], smoke = [], floats = [], updateReady = false, chug = 0, helped = false, shownT = 0, said = '', autoT = 0;
+  let build = null, ask = null, give = null, bits = [], smoke = [], floats = [], updateReady = false, chug = 0, shownT = 0, stars = [];
 
   function resize() {
     const w = window.innerWidth, h = window.innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 2), tall = h > w;
@@ -50,41 +52,63 @@
   }
   const GOLD = ['#ffd000', '#fff3a0', '#ff9500'], PARTY = ['#ff595e', '#ffca3a', '#8ac926', '#1982c4', '#ff8fab'];
 
+  // --- голос ---
+  // Перша з фраз, яку вже начитано: нові записи з'являються згодом.
+  function pick() {
+    const all = Array.prototype.slice.call(arguments);
+    return all.filter(function (k) { return !root.voiceData || root.voiceData[k]; })[0] || all[all.length - 1];
+  }
+  const goods = function () { return core.CARGO.filter(function (q) { return q[0] === lv.cargo[0]; })[0]; };
+  function sayTask(queue) {
+    const q = run.job();
+    if (q.type === 'letter') audio.speak([core.wordKey(lv.word), q.at ? pick('Якої літери бракує?', 'Склади слово!') : 'Яка перша літера?'], queue);
+    else if (q.op === 'count') audio.speak(goods()[1], queue);
+    else audio.speak(['Скільки буде', q.parts[0] + (q.op === 'minus' ? ' мінус' : ' плюс'), q.parts[1] + (q.parts[2] ? ' плюс' : '?')].concat(q.parts[2] ? [q.parts[2] + '?'] : []), queue);
+  }
+  function sayWay(queue) {
+    const q = run.job();
+    if (q.type === 'num') audio.speak(core.WHO[q.who][1], queue);
+    else if (q.type === 'color') audio.speak(q.color[2], queue);
+    else audio.speak(['Вези на станцію...', q.answer], queue);
+  }
+
   // --- рівень ---
   function openLevel(first) {
     if (updateReady) { location.reload(); return; }
     core.merge(progress, read(KEY));
-    lv = core.makeLevel(progress.level);
+    lv = core.makeLevel(progress.level, progress.level - progress.start);
     run = core.createRun(lv);
     theme = THEMES[lv.theme];
-    bits = []; smoke = []; floats = []; unload = null; helped = false;
-    build = { items: lv.loose.map(function (w, i) { return { w: w, i: i, on: false, slot: 0, t: 0, shake: 0 }; }) };
+    build = lv.build ? { items: lv.loose.map(function (w, i) { return { w: w, i: i, on: false, slot: 0, t: 0, shake: 0 }; }) } : null;
     paintGround();
     audio.playMusic(['rails', 'mountains', 'sea', 'city'][lv.n % 4]);
-    setState('enter');
     audio.sfx('train');
-    audio.speak(['Збери потяг!'], first === true);
-    audio.speak({ seq: 'Постав вагончики по порядку!', gap: 'Ой! Цифра загубилась! Яка це цифра?', word: 'Склади слово!', weight: 'Порахуй...', pattern: 'Збери вагончики за кольорами!' }[lv.build], true);
+    if (first !== true) audio.speak(pick('Новий рівень!', 'Їдемо далі!'));
+    openTrip();
+  }
+  // Потяг заїжджає в депо з новим завданням.
+  function openTrip() {
+    const q = run.job();
+    bits = []; smoke = []; floats = []; give = null;
+    ask = q.options ? { q: q, wrong: 0, off: [], shake: 0, bad: -1, mark: 0, auto: false, autoT: 0, helped: false, doneT: 0 } : null;
+    stars = lv.edges.filter(function (e) { return e.i !== lv.start && run.closed().indexOf(e.i) < 0; }).map(function (e) { return { edge: e.i, s: e.len * 0.62, got: false }; });
+    setState('enter');
+    if (ask) sayTask(true);
+    else audio.speak({ seq: 'Постав вагончики по порядку!', gap: 'Ой! Цифра загубилась! Яка це цифра?', pattern: 'Збери вагончики за кольорами!' }[lv.build], true);
   }
   function buttons() {
     $('go').hidden = !(state === 'run' && run.state === 'ready');
+    $('go').classList.toggle('wait', !$('go').hidden && !wayReady());
     $('next').hidden = !(state === 'gift' && stateT > 1.2);
   }
+  // Чи дивляться всі стрілки туди, куди треба.
+  function wayReady() { return !run.wrongSwitches().length; }
 
-  function example(g) { return lv.kind === 'minus' ? g.a + ' − ' + g.b : [g.a, g.b, g.c].filter(Boolean).join(' + '); }
-  function clue() { return lv.stations[run.target()].sign; }
-  // Приклад із записаних частин; чого не начитано (понад десять), те видно на картці.
-  function sayClue(queue) {
-    const g = clue(), k = lv.kind;
-    if (k === 'tens') audio.speak('Порахуй і вези на цю станцію!', queue);
-    else if (k === 'next') audio.speak('Яка цифра йде далі?', queue);
-    else if (k === 'first') audio.speak([core.wordKey(g.word), 'Яка перша літера?'], queue);
-    else if (k === 'missing') audio.speak([core.wordKey(g.word), 'Склади слово з літер!'], queue);
-    else audio.speak(k === 'sum3' ? ['Скільки буде'] : ['Скільки буде', g.a + (k === 'minus' ? ' мінус' : ' плюс'), g.b + '?'], queue);
+  function startTrip() {
+    shownT = 0; setState('run'); sayWay(true);
+    const k = 'Будиночок світиться, вези туди!';
+    if (lv.c < 2 && root.voiceData && root.voiceData[k]) audio.speak(k, true);
   }
-  // Нову станцію називаємо, щойно стало тихо, а не поверх похвали.
-  function startTrip() { helped = false; shownT = 0; setState('run'); sayClue(true); }
-
   function go() {
     if (state !== 'run' || !run.go()) return;
     audio.sfx('train');
@@ -92,12 +116,13 @@
     idle = 0;
     buttons();
   }
-  function toggle(i, own) {
+  function toggle(i) {
     if (!run.toggle(i)) { audio.sfx('cone'); return; }
     audio.sfx('switch');
-    const s = lv.switches[i], p = button(s);
+    const p = button(lv.switches[i]);
     spark(p[0], p[1], 8, GOLD);
-    if (!own) helped = true;
+    if (run.state === 'ready' && wayReady()) audio.speak(pick('Дорога вільна!', 'Супер!'));
+    buttons();
   }
   function clearBlock(b, own) {
     const e = lv.edges[b.edge], q = core.at(e, b.s), p = P(q.u, q.v);
@@ -107,17 +132,109 @@
     if (own) audio.speak(PRAISE[lv.n % 4]);
   }
 
-  function arrived() {
-    const g = clue(), ok = !run.wrong && !helped;
-    if (root.stats) {
-      const kind = { missing: 'letter', first: 'letter', tens: 'number', next: 'number' }[lv.kind] || 'math';
-      if (kind && !(helped && !run.wrong)) root.stats.answer(kind, kind === 'math' ? example(g) : g.key, ok);
+  // --- лічба в депо ---
+  // Предмети у вагончиках: у відніманні останні вже забрали, їх не рахуємо.
+  function loads() {
+    const q = run.job();
+    return q.op === 'minus' ? [q.answer] : q.parts;
+  }
+  // Рахуємо дотиками: кожен дотик до вагончика — наступний предмет і його число.
+  function countOne() {
+    const all = ask.q.answer;
+    ask.mark = ask.mark >= all ? 1 : ask.mark + 1;
+    ask.markT = t;
+    audio.star(1 + (ask.mark - 1) % 6);
+    audio.speak(ask.mark + '!');
+  }
+  function answer(i) {
+    const q = ask.q, x = q.options[i], num = q.type === 'num';
+    if (ask.doneT || ask.off.indexOf(i) >= 0) return;
+    if (x !== q.answer) {
+      ask.wrong++; ask.off.push(i); ask.shake = 0.5; ask.bad = i;
+      audio.sfx('wrong');
+      audio.speak(pick('Порахуймо разом!', 'Спробуємо ще раз!'));
+      if (num) { ask.auto = true; ask.autoT = 1.4; ask.mark = 0; } else sayTask(true);
+      return;
     }
-    progress.stars += run.wrong ? 1 : 2;
+    ask.doneT = t; ask.auto = false;
+    if (root.stats) {
+      const sign = q.op === 'minus' ? ' − ' : ' + ';
+      root.stats.answer(num ? (q.op === 'count' ? 'number' : 'math') : 'letter', q.op === 'count' || !num ? String(x) : q.parts.join(sign), !ask.wrong && !ask.helped);
+    }
+    progress.stars += ask.wrong ? 1 : 2;
     audio.sfx('ding');
-    audio.speak('Приїхали!');
-    unload = { got: 0, need: lv.orders[run.trip], t: 0.9, st: lv.stations[run.target()], items: [], shake: 0, packs: [0, 0, 0, 0] };
-    setState('unload');
+    const p = optionPos(i);
+    spark(p[0], p[1], 26, PARTY);
+    audio.speak(num ? x + '!' : x);
+    audio.speak(PRAISE[(run.trip + lv.n) % 4], true);
+  }
+
+  // --- на станції ---
+  function arrived() {
+    const q = run.job();
+    audio.sfx('ding');
+    audio.speak(pick('Потяг прибув!', 'Приїхали!'));
+    if (lv.c < 2 && root.voiceData) { const k = q.type === 'letter' ? 'Причепи літеру до потяга!' : 'Торкнись вагончика!'; if (root.voiceData[k]) audio.speak(k, true); }
+    give = { q: q, got: 0, t: 0, from: -1, items: [], left: q.type === 'num' ? loads().slice() : lv.wagons.map(function () { return 1; }), endT: 0 };
+    build = q.type === 'letter' ? { items: [{ w: Object.assign({}, lv.wagons[q.at], { hole: false }), i: 0, on: false, slot: q.at, t: 0, shake: 0 }] } : null;
+    setState('give');
+  }
+  // Дотик до вагончика: з нього все по одному вистрибує, а ми рахуємо.
+  function openWagon(i) {
+    if (give.endT || give.from >= 0 || !give.left[i]) return false;
+    give.from = i; give.t = 0.05; idle = 0;
+    audio.sfx('pop');
+    return true;
+  }
+  function takeLetter() {
+    const it = build.items[0];
+    if (it.on) return;
+    it.on = true; it.t = 0; idle = 0;
+    audio.sfx('clank');
+    audio.speak(give.q.answer);
+    run.lastLetter = run.trip === lv.trips.length - 1;
+    if (run.lastLetter) audio.speak([core.wordKey(lv.word)], true);
+    audio.speak(run.lastLetter ? pick('Слово готове!', 'Ура!') : PRAISE[run.trip % 4], true);
+    give.endT = t;
+  }
+  function giveStep(dt) {
+    give.items.forEach(function (it) { it.t += dt; });
+    if (build) build.items[0].t += dt;
+    if (stateT < 1) return;
+    if (give.endT) {
+      const past = t - give.endT;
+      if (past > (run.lastLetter ? 3.6 : 2.8) && (!audio.isSpeaking() || past > 7)) nextTrip(); // подяку дослухаємо
+      return;
+    }
+    if (build) { if (idle > 9) takeLetter(); return; }
+    if (give.from < 0) { // не знає, що робити, — вагончик відкриється сам
+      if (idle > 9) openWagon(nextFull());
+      return;
+    }
+    give.t -= dt;
+    if (give.t > 0) return;
+    const i = give.from, p = itemPos(i, give.left[i] - 1), dog = give.q.type === 'color';
+    give.left[i]--; give.got++;
+    give.items.push({ from: p, t: 0, n: give.got });
+    give.t = dog ? 0.35 : 0.88; // щоб число встигло прозвучати
+    audio.star(1 + (give.got - 1) % 6);
+    audio.speak(give.got + '!');
+    if (!give.left[i]) { give.from = -1; idle = 5; }
+    if (nextFull() < 0) {
+      give.endT = t + 0.7;
+      const h = basket();
+      spark(h[0], h[1], 30, PARTY);
+      audio.speak(dog ? 'Приїхали! Хвостики махають на всі боки!' : core.WHO[give.q.who][2], true);
+    }
+  }
+  const nextFull = function () { for (let i = 0; i < give.left.length; i++) if (give.left[i]) return i; return -1; };
+  function nextTrip() {
+    const q = run.job();
+    if (q.type === 'letter') lv.wagons[q.at].hole = false;
+    lv.stations[q.st].served = true;
+    build = null;
+    run.leave();
+    if (run.state === 'done') finishLevel(); else { audio.sfx('train'); openTrip(); }
   }
   function finishLevel() {
     core.merge(progress, read(KEY));
@@ -137,32 +254,67 @@
     const p = toWorld(e);
     idle = 0;
     if (state === 'build') { tapWagon(p); return; }
-    if (state === 'party' || state === 'gift') { spark(p[0], p[1], 22, PARTY); audio.star(1 + Math.floor(Math.random() * 6)); if (state === 'party' && stateT > 1) audio.sfx('pop'); return; }
-    if (state === 'unload' && tapPack(p)) return;
-    if (state !== 'run' && state !== 'unload') { spark(p[0], p[1], 6, GOLD); return; }
+    if (state === 'ask') { tapAsk(p); return; }
+    if (state === 'give') { tapGive(p); return; }
+    if (state === 'party' || state === 'gift') { spark(p[0], p[1], 22, PARTY); audio.star(1 + Math.floor(Math.random() * 6)); if (state === 'party') audio.sfx('pop'); return; }
+    if (state !== 'run') { spark(p[0], p[1], 6, GOLD); return; }
     const far = function (q) { return Math.hypot(q[0] - p[0], q[1] - p[1]); }, reach = Math.max(48, 34 / view.s);
     let best = null, bd = reach + 14;
     lv.switches.forEach(function (s) { const d = Math.min(far(button(s)), far(P(s.u, s.v))); if (d < bd) { bd = d; best = s; } });
     // Корівка чи стрілка — що ближче до пальця.
-    const b = state === 'run' && run.block(), q0 = b && core.at(lv.edges[b.edge], b.s), db = b ? far(P(q0.u, q0.v)) : 1e9;
+    const b = run.block(), q0 = b && core.at(lv.edges[b.edge], b.s), db = b ? far(P(q0.u, q0.v)) : 1e9;
     if (db < reach + 18 && !(best && bd < Math.max(38, db))) { clearBlock(b, true); return; }
-    if (best) { toggle(best.i, true); return; }
-    const st = lv.stations.filter(function (s) { return far(house(s)) < 62; })[0];
-    if (st) { sayStation(st); st.hop = 0.5; return; }
-    if (state === 'run' && run.state !== 'home' && far([card().x, card().y]) < 90) { sayClue(); return; }
+    if (best) { toggle(best.i); return; }
+    const st = lv.stations.filter(function (s) { return far(house(s)) < 66; })[0];
+    if (st) { st.hop = 0.5; audio.sfx('pop'); if (st.i === run.target()) sayWay(); return; }
+    if (far([card().x, card().y]) < 90) { sayWay(); return; }
+    // Можна торкнутись і самої колії: стрілка стане в її бік.
+    let rail = null, rd = 40;
+    lv.edges.forEach(function (e) {
+      if (e.i !== lv.start) for (let s = 40; s < e.len; s += 16) { const q = core.at(e, s), d = far(P(q.u, q.v)); if (d < rd) { rd = d; rail = e; } }
+    });
+    const onTrain = [0, 1, 2, 3, 4, 5].some(function (i) { if (i > run.cars) return false; const q = place(i); return far(P(q.u, q.v)) < 46; });
+    if (rail && !onTrain) {
+      const s = lv.switches[rail.from.sw];
+      if (s.outs[s.state] !== rail.i) toggle(s.i); else spark(p[0], p[1], 6, GOLD);
+      return;
+    }
     for (let i = 0; i <= run.cars; i++) {
       const q = place(i);
       if (far(P(q.u, q.v)) < 46) { if (run.state === 'ready') go(); else { audio.sfx('train'); puff(4); } return; }
     }
     spark(p[0], p[1], 6, GOLD);
   }
-  function sayStation(s) {
-    const g = s.sign;
-    if (g.num > 10) audio.sfx('pop'); else audio.speak(g.num ? g.num + '!' : g.key);
+  function tapAsk(p) {
+    if (ask.doneT) { spark(p[0], p[1], 10, PARTY); return; }
+    for (let i = 0; i < ask.q.options.length; i++) {
+      const o = optionPos(i);
+      if (Math.abs(p[0] - o[0]) < o[2] / 2 + 8 && Math.abs(p[1] - o[1]) < o[2] / 2 + 12) { answer(i); return; }
+    }
+    const y = yard();
+    if (p[1] < y.y + 20 && p[1] > panelY() + 60) {
+      if (ask.q.type === 'num') { if (!ask.auto) countOne(); return; }
+      const w = lv.wagons[wagonAt(p)];
+      if (w && !w.hole) { audio.speak(w.text); return; }
+    }
+    sayTask();
   }
-  const same = function (a, b) { return a.text ? a.text === b.text : a.key === b.key; };
-  const chosen = function () { return build.items.filter(function (q) { return q.on; }); };
-  const weight = function () { return chosen().reduce(function (a, q) { return a + q.w.num; }, 0); };
+  // Котрий вагончик потяга під пальцем; -1 — жоден.
+  function wagonAt(p) {
+    const y = yard(), i = Math.round(((p[0] - y.x) / y.s - y.first) / y.pitch);
+    return p[1] < y.y + 25 && p[1] > y.y - 210 * y.s && i >= 0 && i < y.n && Math.abs((p[0] - y.x) / y.s - y.first - i * y.pitch) < y.pitch / 2 ? i : -1;
+  }
+  function tapGive(p) {
+    if (stateT < 1) return;
+    if (build) { const a = loosePos(build.items[0]); if (Math.hypot(p[0] - a[0], p[1] - a[1] + 40) < 110) takeLetter(); else spark(p[0], p[1], 6, GOLD); return; }
+    const i = wagonAt(p);
+    if (i >= 0 && openWagon(i)) return;
+    // Торкнувся того, хто чекає, — теж правильно.
+    const h = basket();
+    if (Math.hypot(p[0] - h[0], p[1] - h[1]) < 150 && openWagon(nextFull())) return;
+    spark(p[0], p[1], 6, GOLD);
+  }
+
   // Перше порожнє місце; -1 — потяг зібрано.
   function nextSlot() {
     for (let i = 0; i < lv.wagons.length; i++) if (lv.given.indexOf(i) < 0 && !build.items.some(function (q) { return q.on && q.slot === i; })) return i;
@@ -170,69 +322,25 @@
   }
   function tapWagon(p) {
     if (build.doneT) return;
-    const it = build.items.filter(function (q) { const a = loosePos(q); return (!q.on || lv.total) && Math.abs(a[0] - p[0]) < 58 * a[2] && p[1] > a[1] - 100 * a[2] && p[1] < a[1] + 30 * a[2]; })[0];
+    const it = build.items.filter(function (q) { const a = loosePos(q); return !q.on && Math.abs(a[0] - p[0]) < 58 * a[2] && p[1] > a[1] - 100 * a[2] && p[1] < a[1] + 30 * a[2]; })[0];
     if (!it) { spark(p[0], p[1], 6, GOLD); return; }
-    if (lv.total) {
-      if (it.on) { unhitch(it); return; }
-      if (weight() + it.w.num > lv.total) { it.shake = 0.5; audio.sfx('wrong'); return; } // заважкий
-    } else if (!same(it.w, lv.wagons[nextSlot()])) { it.shake = 0.5; audio.sfx('wrong'); return; }
+    if (!core.same(it.w, lv.wagons[nextSlot()])) { it.shake = 0.5; audio.sfx('wrong'); return; }
     hitch(it);
   }
-  function unhitch(it) {
-    const from = it.slot;
-    it.on = false;
-    chosen().forEach(function (q) { if (q.slot > from) q.slot--; });
-    audio.sfx('pop');
-  }
   function hitch(it) {
-    const slot = lv.total ? chosen().length : nextSlot(), w = it.w;
+    const slot = nextSlot(), w = it.w;
     it.on = true; it.t = 0; it.slot = slot;
-    if (!lv.total) w.color = lv.wagons[slot].color;
+    if (w.text) w.color = lv.wagons[slot].color;
     audio.sfx('clank');
-    if (w.num && w.num < 11) audio.speak(w.num + '!'); else if (w.text && !w.num) audio.speak(w.text); else audio.star(1 + slot);
-    if (lv.total ? weight() === lv.total : nextSlot() < 0) {
-      if (lv.total) lv.wagons = chosen().sort(function (a, b) { return a.slot - b.slot; }).map(function (q) { return q.w; });
-      if (lv.word) audio.speak(core.wordKey(lv.word), true);
+    if (w.num && w.num < 11) audio.speak(w.num + '!'); else audio.star(1 + slot);
+    if (nextSlot() < 0) {
       audio.speak(PRAISE[lv.n % 4], true);
+      audio.speak('Хаскі їдуть у вагончиках! Чух-чух!', true);
       build.doneT = t;
     }
   }
   // Що чіпляти далі (підказка рукою й самодопомога).
-  function helpItem() {
-    if (!lv.total) { const w = lv.wagons[nextSlot()]; return w && build.items.filter(function (q) { return !q.on && same(q.w, w); })[0]; }
-    const wrong = chosen().filter(function (q) { return lv.answer.indexOf(q.w.num) < 0; })[0];
-    return wrong || build.items.filter(function (q) { return !q.on && lv.answer.indexOf(q.w.num) >= 0; })[0];
-  }
-
-  // --- розвантаження: станція просить рівно стільки ящиків ---
-  const orderX = function () { return view.tall ? view.bw / 2 : 440; }; // лежачи — лівіше, щоб станцію було видно
-  function packAt(i) { // кнопки пачок унизу екрана
-    const w = Math.min(view.tall ? 150 : 138, (view.w - 40) / 4), x0 = orderX() - w * 1.5;
-    return [x0 + i * w, -view.oy + view.h - 78, w - 14];
-  }
-  function tapPack(p) {
-    for (let i = 0; i < 4; i++) {
-      const q = packAt(i);
-      if (Math.abs(p[0] - q[0]) < q[2] / 2 + 6 && Math.abs(p[1] - q[1]) < 62) { givePack(i); return true; }
-    }
-    return false;
-  }
-  function givePack(i) {
-    const size = core.PACKS[i];
-    if (unload.t > 0 || unload.end) return;
-    if (size > unload.need - unload.got) { unload.shake = 0.45; unload.bad = i; audio.sfx('wrong'); return; }
-    const q = place(1 + unload.items.length % run.cars), a = P(q.u, q.v);
-    unload.got += size;
-    unload.packs[i] = 0.3;
-    unload.items.push({ from: a, t: 0, size: size });
-    unload.t = 0.18;
-    idle = 0;
-    audio.star(1 + unload.items.length % 6);
-    if (unload.got < 11) audio.speak(unload.got + '!');
-    floats.push({ x: a[0], y: a[1] - 40, text: '+' + size, t: 0 });
-    unload.st.hop = 0.5;
-    if (unload.got === unload.need) unload.t = 0.7;
-  }
+  function helpItem() { const w = lv.wagons[nextSlot()]; return w && build.items.filter(function (q) { return !q.on && core.same(q.w, w); })[0]; }
 
   // --- час ---
   function update(dt) {
@@ -245,20 +353,38 @@
     floats = floats.filter(function (f) { return f.t < 1.2; });
     if (!lv) return;
     lv.stations.forEach(function (s) { if (s.hop > 0) s.hop -= dt; });
-    if (state === 'enter' && stateT > 1.6) setState('build');
+    if (state === 'enter' && stateT > 1.1) setState(ask ? 'ask' : 'build');
     if (state === 'build') {
       build.items.forEach(function (it) { it.t += dt; if (it.shake > 0) it.shake -= dt; });
-      if (!build.doneT && idle > 18) { const h = helpItem(); idle = 8; if (h && h.on) unhitch(h); else if (h) hitch(h); }
-      if (build.doneT && t - build.doneT > (lv.word ? 2.4 : 1.5)) { audio.sfx('train'); setState('depart'); }
+      if (!build.doneT && idle > 18) { const h = helpItem(); idle = 8; if (h) hitch(h); }
+      if (build.doneT && t - build.doneT > 2.4) { audio.sfx('train'); setState('depart'); }
     }
-    if (state === 'depart' && stateT > 1.5) startTrip();
+    if (state === 'ask') askStep(dt);
+    if (state === 'depart' && stateT > 1.2) startTrip();
     if (state === 'run') runStep(dt);
-    if (state === 'unload') unloadStep(dt);
+    if (state === 'give') giveStep(dt);
     if (state === 'party') {
       if (Math.floor(stateT * 2.2) !== Math.floor((stateT - dt) * 2.2)) spark(-view.ox + Math.random() * view.w, -view.oy + Math.random() * view.h * 0.5, 18, PARTY);
-      if (stateT > 4.6) { setState('gift'); audio.sfx('gift'); audio.speak('Новий паровоз!', true); spark(view.bw / 2, view.bh / 2, 50, PARTY); }
+      if (stateT > 4) { setState('gift'); audio.sfx('gift'); audio.speak('Новий паровоз!', true); spark(view.bw / 2, view.bh / 2, 50, PARTY); }
     }
     if (state === 'gift') { buttons(); if (stateT > 14 && idle > 8) openLevel(); }
+  }
+
+  function askStep(dt) {
+    if (ask.shake > 0) ask.shake -= dt;
+    if (ask.doneT) { if (t - ask.doneT > 1.9) { audio.sfx('train'); setState('depart'); } return; }
+    if (audio.isSpeaking() && !ask.auto) idle = Math.min(idle, 1); // думати починаємо, коли завдання дослухано
+    if (ask.auto) { // рахуємо разом, а відповідь дитина вибирає сама
+      ask.autoT -= dt; idle = 0;
+      if (ask.autoT <= 0) {
+        if (ask.mark >= ask.q.answer) { ask.auto = false; return; }
+        countOne();
+        ask.autoT = 0.95; // щоб число встигло прозвучати
+      }
+    } else if (idle > 11 && !ask.helped) {
+      ask.helped = true;
+      if (ask.q.type === 'num') { ask.auto = true; ask.mark = 0; ask.autoT = 0.3; audio.speak(pick('Торкайся вагончика й рахуй!', 'Порахуймо разом!', 'Порахуй...')); } else { idle = 6; sayTask(); }
+    } else if (idle > 26) answer(ask.q.options.indexOf(ask.q.answer)); // зовсім не знає — покажемо
   }
 
   function runStep(dt) {
@@ -266,45 +392,36 @@
     if (was === 'ready') {
       if (audio.isSpeaking()) idle = 0; // думати починаємо, коли завдання дослухано
       // Не знає, що робити: рука покаже (див. hint), а згодом гра допоможе сама.
-      if (idle > 20) { const w = run.wrongSwitches()[0]; if (w !== undefined) { toggle(w); idle = 11; } else go(); }
+      if (idle > 16) { const w = run.wrongSwitches()[0]; if (w !== undefined) { toggle(w); idle = 11; } else go(); }
     } else if (was === 'wait' && run.t > 9) toggle(run.need);
     else if (was === 'block' && run.t > 10) clearBlock(run.block());
     const e = run.update(dt);
     if (Math.abs(run.speed) > 20 && (chug += Math.abs(run.speed) * dt) > 46) { chug = 0; audio.sfx('chug'); puff(1); }
+    // Зірочки на рейках збираються самі: кожна дзвенить вище.
+    if (run.state === 'go') {
+      const on = run.route[run.route.length - 1], head = run.s - run.route.slice(0, -1).reduce(function (a, i) { return a + lv.edges[i].len; }, 0);
+      stars.forEach(function (q) {
+        if (q.got || q.edge !== on || head < q.s) return;
+        q.got = true; progress.stars++;
+        const a = core.at(lv.edges[q.edge], q.s), p = P(a.u, a.v);
+        spark(p[0], p[1], 14, GOLD);
+        audio.star(stars.filter(function (x) { return x.got; }).length);
+      });
+    }
     if (!e) return;
     if (e === 'block') { audio.sfx('train'); audio.speak(BLOCK[run.block().type][1]); }
     else if (e === 'wrong') {
       audio.sfx('wrong');
       audio.speak('Ой, не туди! Їдемо назад!');
       const last = lv.edges[run.route[run.route.length - 1]].to.station;
-      lv.stations[last].no = t;
+      if (last !== undefined) lv.stations[last].no = t; // а міг упертися в закриту колію
     } else if (e === 'wait') audio.speak('Перемкни стрілку!');
     else if (e === 'resume') {
       audio.sfx('train');
       // Після другої помилки решту стрілок гра ставить сама.
       if (run.wrong > 1) run.wrongSwitches().forEach(function (i) { toggle(i); });
     } else if (e === 'arrive') arrived();
-    if (e === 'home') startTrip();
-    else if (e === 'done') finishLevel();
     buttons();
-  }
-  function unloadStep(dt) {
-    run.update(dt);
-    unload.items.forEach(function (it) { it.t += dt; });
-    if (run.state !== 'arrive') return;
-    unload.t -= dt;
-    unload.shake = Math.max(0, unload.shake - dt);
-    unload.packs = unload.packs.map(function (x) { return Math.max(0, x - dt); });
-    if (unload.t > 0) return;
-    if (unload.got < unload.need) {
-      if (idle > 14) { givePack(core.PACKS.indexOf(core.bestPack(unload.need - unload.got))); idle = 11; }
-    } else if (!unload.end) {
-      unload.end = true;
-      unload.t = 1.3;
-      const h = house(unload.st);
-      spark(h[0], h[1], 26, PARTY);
-      audio.speak(PRAISE[(run.trip + lv.n) % 4], true);
-    } else { run.leave(); setState('run'); }
   }
   function puff(n) {
     if (lv.loco.shape === 'fast') return;
@@ -317,23 +434,40 @@
   // 0 — локомотив, далі вагончики.
   const BIG = 1.2; // у скільки разів потяг більший за свій малюнок
   function place(i) { return run.at(run.s - (i ? core.LOCO + core.WAGON * (i - 0.5) - 2 : 39 * BIG)); }
-  function house(s) { return P(view.tall ? 918 : 912, s.v); }
+  function house(s) { return P(view.tall ? 916 : 908, s.v); }
   // Кнопка стрілки — поруч із колією, щоб потяг її не ховав.
   function button(s) { const b = core.buttonAt(s); return P(b[0], b[1]); }
   // Поруч із кнопкою звуку, а не під нею (на iPhone з вирізом вона зсунута).
   function card() {
-    if (view.tall) return { x: 100 - view.ox * 0.5, y: 872 };
+    if (view.tall) return { x: 122 - view.ox * 0.5, y: 880 };
     const r = $('sound').getBoundingClientRect();
-    return { x: Math.max(128 - view.ox * 0.6, (r.right + 10) / view.s - view.ox + 92), y: 92 };
+    return { x: Math.max(128 - view.ox * 0.6, (r.right + 10) / view.s - view.ox + 110), y: 84 };
   }
-  // Збирання: паровоз ліворуч, вагончики за ним.
+  // Депо й станція збоку: паровоз ліворуч, вагончики за ним. first — де перший вагончик, pitch — крок між ними.
   function yard() {
-    const n = lv.total ? Math.max(3, chosen().length) : lv.wagons.length, wide = 200 + n * 112, s = Math.min(1.5, (view.w - 50) / wide), y = view.tall ? 430 : 262;
-    return { s: s, x: view.bw / 2 - wide * s / 2 + 92 * s, y: y };
+    const q = run.job() || lv.trips[lv.trips.length - 1], num = q.type === 'num', n = num ? (q.op === 'minus' ? 1 : q.parts.length) : lv.wagons.length;
+    const cols = view.tall ? (n > 2 ? 2 : 3) : 5, pitch = num ? cols * 32 + 34 : 112, first = 90 + pitch / 2 + 2, wide = 92 + first - pitch / 2 + n * pitch;
+    const s = Math.min(num ? 1.45 : 1.5, (view.w - 36) / wide);
+    return { s: s, n: n, num: num, cols: cols, pitch: pitch, first: first, x: view.bw / 2 - wide * s / 2 + 88 * s, y: view.tall ? 480 : 322 };
   }
-  function slotPos(i) { const q = yard(); return [q.x + (142 + i * 112) * q.s, q.y, q.s]; }
+  const panelY = function () { return view.tall ? Math.max(120, 150 - view.oy * 0.3) : 66; };
+  function slotPos(i) { const q = yard(); return [q.x + (q.first + i * q.pitch) * q.s, q.y, q.s]; }
+  // Предмет k у вагончику i: рядами знизу вгору.
+  function itemPos(i, k) {
+    const q = yard(), a = slotPos(i);
+    if (!q.num) return [a[0], a[1] - 78 * q.s];
+    return [a[0] + (k % q.cols - (q.cols - 1) / 2) * 32 * q.s, a[1] - (72 + Math.floor(k / q.cols) * 32) * q.s];
+  }
+  function basket() { return view.tall ? [view.bw / 2, 730] : [view.bw / 2, 462]; }
+  // Кнопки відповідей.
+  function optionPos(i) {
+    const size = view.tall ? 138 : 112, step = view.tall ? 172 : 170;
+    return [view.bw / 2 + (i - (ask.q.options.length - 1) / 2) * step, view.tall ? 730 : 458, size];
+  }
+  // Вагончики, з яких вибираємо: на вертикальному екрані — двома рядами, щоб були великі.
   function loosePos(it) {
-    const n = build.items.length, s = Math.min(1.5, (view.w - 60) / (n * 122)), a = [view.bw / 2 + (it.i - (n - 1) / 2) * 124 * s, view.tall ? 690 : 468, s];
+    const n = build.items.length, row = view.tall && n > 3 ? Math.ceil(n / 2) : n, r = Math.floor(it.i / row), inRow = r ? n - row : row;
+    const s = Math.min(1.5, (view.w - 40) / (row * 122)), a = [view.bw / 2 + (it.i % row - (inRow - 1) / 2) * 124 * s, (view.tall ? 690 : 482) + r * 165, s];
     if (!it.on) return a;
     const b = slotPos(it.slot), k = Math.min(1, it.t / 0.45), e = k * k * (3 - 2 * k);
     return [a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e - Math.sin(k * Math.PI) * 70, a[2] + (b[2] - a[2]) * e];
@@ -366,9 +500,9 @@
       break;
     }
     const put = [];
-    for (let k = 0; k < 500 && put.length < 34; k++) {
+    for (let k = 0; k < 400 && put.length < 16; k++) {
       const x = X + 24 + rng() * (view.w - 48), y = Y + 28 + rng() * (view.h - 56), size = 30 + rng() * 34;
-      if (free(x, y, 40 + size * 0.4) && !put.some(function (q) { return Math.hypot(q[0] - x, q[1] - y) < 56; })) put.push([x, y, size, Math.floor(rng() * theme.decor.length)]);
+      if (free(x, y, 62 + size * 0.5) && !put.some(function (q) { return Math.hypot(q[0] - x, q[1] - y) < 56; })) put.push([x, y, size, Math.floor(rng() * theme.decor.length)]);
     }
     put.sort(function (a, b) { return a[1] - b[1]; }).forEach(function (q) {
       g.beginPath(); g.ellipse(q[0], q[1] + q[2] * 0.45, q[2] * 0.42, q[2] * 0.13, 0, 0, 7); g.fillStyle = 'rgba(0,0,0,.13)'; g.fill();
@@ -385,24 +519,37 @@
 
   function pen(color, w, dash) { ctx.strokeStyle = color; ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.setLineDash(dash || []); ctx.stroke(); ctx.setLineDash([]); }
 
-  // Стрілочки біжать туди, куди зараз поїде потяг.
+  // Яскрава смуга показує, куди зараз поїде потяг: зелена — саме туди, куди треба, помаранчева — ні.
   function routeLights() {
-    if (run.state === 'home' || run.state === 'arrive') return;
+    if (run.state === 'arrive') return;
+    const ok = !run.wrongSwitches().length && run.good(run.route[run.route.length - 1]), way = [];
     let i = run.route[run.route.length - 1], from = run.s;
     for (let k = 0; k < run.route.length - 1; k++) from -= lv.edges[run.route[k]].len;
-    const step = 46, move = (t * 60) % step;
     for (let guard = 0; guard < 8; guard++) {
-      const e = lv.edges[i];
-      for (let s = Math.ceil((from + 30) / step) * step + move; s < e.len - 6; s += step) {
-        const q = core.at(e, s), p = P(q.u, q.v);
-        ctx.save(); ctx.translate(p[0], p[1]); ctx.rotate(q.a + turn());
-        ctx.beginPath(); ctx.moveTo(-7, -8); ctx.lineTo(5, 0); ctx.lineTo(-7, 8); pen('rgba(255,255,255,.92)', 5);
-        ctx.restore();
-      }
-      if (e.to.sw === undefined || run.closed().indexOf(i) >= 0) break;
+      const e = lv.edges[i], shut = run.closed().indexOf(i) >= 0, till = shut ? e.len / 2 - 20 : e.len;
+      for (let s = Math.max(0, from); s < till; s += 12) { const q = core.at(e, s); way.push([P(q.u, q.v), q.a]); }
+      if (e.to.sw === undefined || shut) break;
       const sw = lv.switches[e.to.sw];
-      i = sw.outs[sw.state]; from = -30;
+      i = sw.outs[sw.state]; from = 0;
     }
+    if (way.length < 2) return;
+    ctx.beginPath(); way.forEach(function (w, k) { if (k) ctx.lineTo(w[0][0], w[0][1]); else ctx.moveTo(w[0][0], w[0][1]); });
+    pen(ok ? 'rgba(67,190,75,.85)' : 'rgba(255,140,0,.8)', 24);
+    const move = Math.floor(t * 9) % 5;
+    for (let k = 3 + move; k < way.length; k += 5) {
+      ctx.save(); ctx.translate(way[k][0][0], way[k][0][1]); ctx.rotate(way[k][1] + turn());
+      ctx.beginPath(); ctx.moveTo(-6, -7); ctx.lineTo(4, 0); ctx.lineTo(-6, 7); pen('#fff', 5);
+      ctx.restore();
+    }
+  }
+  function drawStars() {
+    stars.forEach(function (q) {
+      if (q.got) return;
+      const a = core.at(lv.edges[q.edge], q.s), p = P(a.u, a.v);
+      ctx.save(); ctx.translate(p[0], p[1]); ctx.rotate(Math.sin(t * 3 + q.edge) * 0.25);
+      art.star(0, 0, 17); ctx.fillStyle = '#ffd000'; ctx.fill(); ctx.strokeStyle = '#c77800'; ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.stroke();
+      ctx.restore();
+    });
   }
   function drawSwitches() {
     lv.switches.forEach(function (s) {
@@ -417,28 +564,42 @@
       ctx.restore();
     });
   }
-  function cargoNow() { return lv.cargo[run.trip % lv.cargo.length]; }
   function drawTrain() {
-    const cargo = cargoNow(), gone = run.state === 'home' || (state === 'unload' && unload.got === unload.need);
+    const job = run.job();
     for (let i = run.cars; i >= 0; i--) {
-      const q = place(i), p = P(q.u, q.v), shake = Math.abs(run.speed) > 20 ? Math.sin(t * 22 + i * 2) * 0.9 : 0;
+      const q = place(i), p = P(q.u, q.v), shake = Math.abs(run.speed) > 20 ? Math.sin(t * 22 + i * 2) * 0.9 : 0, w = i && job.type !== 'num' ? lv.wagons[i - 1] : null;
       ctx.save(); ctx.translate(p[0], p[1] + shake); ctx.rotate(q.a + turn()); ctx.scale(BIG, BIG);
       if (i) { // зчіпка до сусіда попереду
         ctx.beginPath(); ctx.moveTo(24, 0); ctx.lineTo(42, 0); pen('#455a64', 7);
-        art.wagonTop(lv.wagons[(i - 1) % lv.wagons.length].color);
+        art.wagonTop(w ? (w.hole ? '#cfd8dc' : w.color) : partColor(i - 1));
       } else art.locoTop(lv.loco, t, theme.dark);
       ctx.restore();
-      if (i && !gone) art.pic(cargo, p[0], p[1] + shake - 2, 38);
+      if (!i) continue;
+      if (!w) art.pic(lv.cargo[0], p[0], p[1] + shake - 2, 38);
+      else if (job.type === 'color') art.pic('🐶', p[0], p[1] + shake - 2, 36);
+      else art.text(w.hole ? '?' : w.text, p[0], p[1] + shake + 1, 32, '#fff', '#37474f');
     }
   }
   function drawStations() {
+    const aim = lv.stations[run.target()];
     lv.stations.forEach(function (s) {
-      const p = house(s), hop = s.hop > 0 ? Math.sin((0.5 - s.hop) / 0.5 * Math.PI) * 12 : state === 'party' ? Math.abs(Math.sin(t * 6 + s.i)) * 12 : 0, no = s.no && t - s.no < 0.7 ? Math.sin((t - s.no) * 40) * 6 : 0;
+      const p = house(s), hop = s.hop > 0 ? Math.sin((0.5 - s.hop) / 0.5 * Math.PI) * 12 : 0, no = s.no && t - s.no < 0.7 ? Math.sin((t - s.no) * 40) * 6 : 0, me = s === aim;
+      if (me) { // сюди: сяйво навколо будиночка
+        const r = 78 + Math.sin(t * 5) * 7, g = ctx.createRadialGradient(p[0], p[1], 20, p[0], p[1], r + 22);
+        g.addColorStop(0, 'rgba(255,240,90,1)'); g.addColorStop(0.7, 'rgba(255,214,0,.75)'); g.addColorStop(1, 'rgba(255,214,0,0)');
+        art.dot(p[0], p[1], r + 22, g);
+      }
       ctx.save(); ctx.translate(p[0] + no, p[1] - hop);
-      art.station(s, t, s.served && !(state === 'unload' && unload.st === s && !unload.end), view.tall);
+      if (!me) ctx.globalAlpha = 0.6;
+      art.station(s, me);
       ctx.restore();
-      if (s.served && (state === 'party' || !(state === 'unload' && unload.st === s))) art.pic('😊', p[0] - 40, p[1] + 26 - hop, 26);
     });
+    // Велика стрілка стрибає над потрібним будиночком.
+    const a = house(aim), k = Math.abs(Math.sin(t * 4)) * 10;
+    ctx.save();
+    if (view.tall) ctx.translate(a[0], Math.max(-view.oy + 22, a[1] - 92) - k * 0.6); else { ctx.translate(a[0] - 98 - k, a[1] - 44); ctx.rotate(-Math.PI / 2 + 0.5); }
+    ctx.beginPath(); ctx.moveTo(0, -20); ctx.lineTo(0, 14); ctx.moveTo(-15, 2); ctx.lineTo(0, 18); ctx.lineTo(15, 2); pen('#fff', 19); pen('#e53935', 11);
+    ctx.restore();
   }
   function drawBlocks() {
     lv.blocks.forEach(function (b) {
@@ -452,7 +613,7 @@
     });
   }
   function drawClosed() {
-    if (state !== 'run' || run.trip >= lv.trips.length) return;
+    
     run.closed().forEach(function (i) {
       const e = lv.edges[i], q = core.at(e, e.len / 2), p = P(q.u, q.v), k = Math.min(1, shownT * 3), wob = run.state === 'turn' && run.route[run.route.length - 1] === i ? Math.sin(t * 30) * 5 : 0;
       ctx.save(); ctx.translate(p[0] + wob, p[1]); ctx.scale(k, k);
@@ -460,47 +621,28 @@
       ctx.restore();
     });
   }
-  // Замовлення станції: число, шкала з десятками й пачки ящиків.
-  function drawOrder() {
-    if (unload.end && unload.t < 0.9) return;
-    const left = unload.need - unload.got, X = orderX(), y0 = -view.oy + view.h - 78, hw = Math.min(view.w / 2 - 12, view.tall ? 330 : 296), top = y0 - 190;
-    art.box(X - hw, top, hw * 2, 258, 28, 'rgba(255,255,255,.95)', '#ffb300', 6);
-    art.pic(cargoNow(), X - hw + 48, top + 40, 46);
-    art.text(unload.got + ' / ' + unload.need, X + 14, top + 42, 50, left ? '#1d3557' : '#2e7d32');
-    const cols = Math.min(25, unload.need), rows = Math.ceil(unload.need / 25), cell = (hw * 2 - 50) / 25;
-    for (let i = 0; i < unload.need; i++) { // десятки трохи відділені
-      const c = i % 25, x = X - (cols - 1) / 2 * cell + c * cell, y = top + 86 + Math.floor(i / 25) * 22 - (rows - 1) * 3;
-      art.dot(x, y, cell * 0.38, i < unload.got ? (Math.floor(i / 10) % 2 ? '#fb8c00' : '#43a047') : '#dfe6ec');
-    }
-    core.PACKS.forEach(function (n, i) {
-      const q = packAt(i), can = n <= left, best = can && idle > 8 && n === core.bestPack(left), grow = 1 + unload.packs[i] * 0.5 + (best ? Math.abs(Math.sin(t * 5)) * 0.08 : 0);
-      ctx.save(); ctx.translate(q[0] + (unload.bad === i ? Math.sin(unload.shake * 45) * 7 : 0), q[1] + 4); ctx.scale(grow, grow); ctx.globalAlpha = can ? 1 : 0.4;
-      art.box(-q[2] / 2, -44, q[2], 88, 16, '#d7a15f', best ? '#ffd000' : '#8d5a2e', best ? 8 : 5);
-      ctx.beginPath(); ctx.moveTo(-q[2] / 2 + 4, -24); ctx.lineTo(q[2] / 2 - 4, -24); ctx.moveTo(-q[2] / 2 + 4, 24); ctx.lineTo(q[2] / 2 - 4, 24); pen('rgba(110,65,25,.4)', 4);
-      art.text(String(n), 0, 3, 50, '#fff', '#6d4322');
-      ctx.restore();
-    });
-    ctx.globalAlpha = 1;
-  }
-  // Завдання рейсу: відповідь написано на станції.
+  // Що й кому веземо.
   function drawCard() {
-    if (run.trip >= lv.trips.length || run.state === 'home') return;
-    const q = card(), g = clue(), K = lv.kind, k = Math.min(1, shownT * 3);
-    const str = K === 'next' ? g.row.join(', ') + ', ?' : g.word ? '' : K === 'tens' ? '' : example(g);
-    const wide = K === 'tens' ? 214 : g.word ? 84 + g.word[0].length * 28 : Math.max(150, str.length * (K === 'next' ? 17 : 24) + 34), x = Math.max(q.x, -view.ox + wide / 2 + 10 + (view.tall ? 0 : q.x - 92 + view.ox));
-    ctx.save(); ctx.translate(x, q.y); ctx.scale(k * (1 + Math.max(0, 0.5 - shownT) * 0.3), k);
-    art.box(-wide / 2, -52, wide, 104, 24, '#fff', '#ffb300', 6);
-    if (K === 'tens') { // десятки — великі ящики, одиниці — окремо
-      const tens = Math.floor(g.num / 10), ones = g.num % 10;
-      for (let i = 0; i < tens; i++) { const bx = -96 + (i % 3) * 38, by = tens > 3 ? -44 + Math.floor(i / 3) * 44 : -20; art.box(bx, by, 34, 40, 6, '#d7a15f', '#8d5a2e', 3); art.text('10', bx + 17, by + 21, 20, '#fff', '#6d4322'); }
-      for (let i = 0; i < ones; i++) art.pic(lv.cargo[4], 36 + (i % 3) * 27, -28 + Math.floor(i / 3) * 28, 25);
-    } else if (g.word) {
-      art.pic(g.pic, -wide / 2 + 42, 3, 54);
-      g.word[0].split('').forEach(function (c, i) { art.text(i === g.at ? '?' : c, -wide / 2 + 88 + i * 28, 4, 34, i === g.at ? '#fb8c00' : '#78909c'); });
-    } else art.text(str, 0, 3, K === 'next' ? 34 : 46, '#1d3557');
+    const q = card(), job = run.job(), k = Math.min(1, shownT * 3), wide = job.type === 'num' ? 226 : 176;
+    ctx.save(); ctx.translate(Math.max(q.x, -view.ox + wide / 2 + 10), q.y); ctx.scale(k, k);
+    art.box(-wide / 2, -46, wide, 92, 24, '#fff', '#ffb300', 6);
+    if (job.type === 'num') { art.text(String(job.answer), -78, 4, 54, '#1d3557'); art.pic(lv.cargo[0], -30, 2, 42); art.text('➜', 20, 2, 36, '#fb8c00'); art.pic(core.WHO[job.who][0], 74, 2, 56); }
+    else {
+      if (job.type === 'color') art.pic('🐶', -48, 2, 52); else art.pic(lv.word[1], -48, 2, 50);
+      art.text('➜', 0, 2, 34, '#fb8c00');
+      if (job.type === 'color') { art.box(22, -14, 48, 34, 6, job.color[1]); ctx.beginPath(); ctx.moveTo(14, -10); ctx.lineTo(46, -34); ctx.lineTo(78, -10); ctx.closePath(); ctx.fillStyle = job.color[1]; ctx.fill(); }
+      else art.text(job.answer, 48, 4, 58, '#1d3557');
+    }
     ctx.restore();
-    // скільки станцій лишилось
-    lv.trips.forEach(function (_, i) { art.dot(x + (i - (lv.trips.length - 1) / 2) * 20, q.y + 68, 7, i < run.trip ? '#43a047' : i === run.trip ? '#ffb300' : 'rgba(255,255,255,.75)'); });
+  }
+  // Скільки рейсів уже зроблено.
+  function drawDots() {
+    const n = lv.trips.length, low = view.tall && state === 'run'; // на мапі вгорі стоять станції
+    const x = low ? 122 - view.ox * 0.5 + (n - 1) * 20 : -view.ox + view.w - 26, y = low ? 952 : -view.oy + 30;
+    if (n > 1) lv.trips.forEach(function (_, i) {
+      const done = i < run.trip || run.state === 'done';
+      art.star(x - (n - 1 - i) * 40, y, 17); ctx.fillStyle = done ? '#ffd000' : 'rgba(255,255,255,.75)'; ctx.fill(); ctx.strokeStyle = done ? '#c77800' : i === run.trip ? '#fb8c00' : 'rgba(0,0,0,.15)'; ctx.lineWidth = 3; ctx.stroke();
+    });
   }
 
   function hand(x, y) { ctx.font = '62px system-ui'; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillStyle = '#000'; ctx.fillText('👆', x - 22, y + 2 + Math.abs(Math.sin(t * 4)) * 12); }
@@ -508,18 +650,22 @@
     if (state !== 'run') return;
     if (run.state === 'wait') { const p = button(lv.switches[run.need]); halo(p); hand(p[0], p[1]); return; }
     if (run.state === 'block' && run.t > 1.4) { const b = run.block(), q = core.at(lv.edges[b.edge], b.s), p = P(q.u, q.v); hand(p[0], p[1]); return; }
-    if (run.state === 'ready' && idle > 12) {
+    if (run.state === 'ready' && idle > (lv.c < 2 ? 2.5 : 7)) {
       const w = run.wrongSwitches()[0];
       if (w === undefined) return;
-      helped = true; // рука показала — у «вивчене» не пишемо
       const p = button(lv.switches[w]);
       halo(p); hand(p[0], p[1]);
     }
   }
   function halo(p) { ctx.beginPath(); ctx.arc(p[0], p[1], 42 + Math.sin(t * 6) * 4, 0, 7); pen('#ffd000', 7); }
 
+  // Колір вагончика й числа про нього в прикладі — однаковий.
+  const PART = ['#e53935', '#1e88e5', '#43a047'];
+  const partColor = function (i) { return PART[i % 3]; };
+
   function yardDraw() {
-    const X = -view.ox, Y = -view.oy, q = yard(), away = state === 'depart' ? Math.pow(stateT / 1.5, 2) * (view.w + 300) : 0;
+    const X = -view.ox, Y = -view.oy, q = yard(), k0 = Math.min(1, stateT / 1), slide = state === 'enter' || state === 'give' && stateT < 1 ? Math.pow(1 - k0, 3) * (view.w + 200) : 0;
+    const away = state === 'depart' ? Math.pow(stateT / 1.2, 2) * (view.w + 300) : 0, shift = slide - away, spin = -shift / 20;
     const sky = ctx.createLinearGradient(0, Y, 0, q.y);
     sky.addColorStop(0, theme.dark ? '#16204a' : '#6cc0f7'); sky.addColorStop(1, theme.dark ? '#46579c' : '#dff4ff');
     ctx.fillStyle = sky; ctx.fillRect(X, Y, view.w, view.h);
@@ -532,48 +678,146 @@
     });
     for (let i = 0; i < 9; i++) { // не за потягом: інакше просвічують крізь порожні місця
       const x = X + view.w * (i + 0.5) / 9;
-      if (x < q.x - 110 * q.s || x > q.x + (90 + lv.wagons.length * 112) * q.s) art.pic(theme.decor[i % theme.decor.length], x, q.y - 34 + Math.sin(i * 9) * 8, 40);
+      if (x < q.x - 110 * q.s || x > q.x + (q.first + q.n * q.pitch) * q.s) art.pic(theme.decor[i % theme.decor.length], x, q.y - 34 + Math.sin(i * 9) * 8, 40);
     }
-    [[q.y, q.s]].concat(state === 'build' || state === 'enter' ? [[loosePos({ i: 0 })[1], loosePos({ i: 0 })[2]]] : []).forEach(function (r) { // рейки
-      ctx.fillStyle = '#8d5a2e'; for (let x = X; x < X + view.w + 40; x += 44) ctx.fillRect(x, r[0] + 1, 26, 13);
-      ctx.fillStyle = '#90a4ae'; ctx.fillRect(X, r[0] - 3, view.w, 8);
+    const loose = build && (state === 'build' || state === 'enter' || state === 'give') ? build.items : [], rows = {};
+    loose.forEach(function (it) { const a = loosePos({ i: it.i }); rows[a[1]] = a[2]; });
+    [q.y].concat(Object.keys(rows).map(Number)).forEach(function (y) { // рейки
+      ctx.fillStyle = '#8d5a2e'; for (let x = X; x < X + view.w + 40; x += 44) ctx.fillRect(x, y + 1, 26, 13);
+      ctx.fillStyle = '#90a4ae'; ctx.fillRect(X, y - 3, view.w, 8);
     });
-    const nx = lv.total ? -1 : nextSlot();
-    if (!lv.total) lv.wagons.forEach(function (w, i) { // куди чіпляти
-      const p = slotPos(i), fixed = lv.given.indexOf(i) >= 0;
-      if (!fixed && build.items.some(function (q) { return q.on && q.slot === i; })) return;
-      ctx.save(); ctx.translate(p[0] - (fixed ? away : 0), p[1]); ctx.scale(p[2], p[2]);
-      if (fixed) art.wagonSide(w, away / 20, false, w.text && w.text.length > 1 ? 28 : 36);
+    if (state === 'give') drawWaiting();
+    ctx.save(); ctx.translate(q.x + shift, q.y); ctx.scale(q.s, q.s); art.locoSide(lv.loco, spin, t); ctx.restore();
+    if (lv.loco.shape === 'steam') for (let i = 0; i < 3; i++) { const k = (t * 0.6 + i / 3) % 1; art.dot(q.x + shift - 42 * q.s + Math.sin(t * 2 + i) * 8, q.y - (106 + k * 70) * q.s, (7 + k * 15) * q.s, 'rgba(255,255,255,' + 0.8 * (1 - k) + ')'); }
+    if (q.num) drawLoads(q, shift, spin); else drawCars(q, shift, spin);
+    if (build) build.items.forEach(function (it) {
+      const p = loosePos(it);
+      if (!it.on && state === 'depart') return; // зайві лишаються в депо
+      ctx.save(); ctx.translate(p[0] + (it.on ? shift : 0) + (it.shake > 0 ? Math.sin(it.shake * 50) * 8 : 0), p[1] - (it.on ? 0 : Math.abs(Math.sin(t * 2.4 + it.i)) * 4)); ctx.scale(p[2], p[2]);
+      art.wagonSide(it.w, it.on ? spin : 0, false, it.w.text && it.w.text.length > 1 ? 28 : 36);
+      ctx.restore();
+    });
+    if (lv.word) art.pic(lv.word[1], view.bw / 2, view.tall ? 200 : 92, (view.tall ? 150 : 124) + (run.lastLetter && state === 'give' && give.endT ? Math.sin(t * 8) * 10 : 0));
+    if (state === 'enter' && run.trip === 0) art.text('Рівень ' + (lv.n + 1), view.bw / 2, view.tall ? 640 : 440, 62, '#fff', '#1d6fb8');
+    if (ask && q.num && (state === 'ask' || state === 'depart' || state === 'enter')) drawSum();
+    if (state === 'ask') drawOptions();
+    if (state === 'give') drawFlying();
+    drawDots();
+    yardHint();
+  }
+  // Вагончики з предметами: видно, що саме рахувати.
+  function drawLoads(q, shift, spin) {
+    const job = run.job(), minus = job.op === 'minus', at = state === 'give' || state === 'party';
+    const w = q.cols * 32 + 14;
+    for (let i = 0; i < q.n; i++) {
+      const p = slotPos(i);
+      ctx.save(); ctx.translate(p[0] + shift, p[1]); ctx.scale(q.s, q.s);
+      art.wagonOpen(partColor(i), w, q.pitch, spin, at ? (give.left[i] ? String(give.left[i]) : '✓') : job.op === 'count' ? '?' : String(job.parts[i]));
+      if (i) { art.dot(-q.pitch / 2, -38, 15, '#fff'); art.text('+', -q.pitch / 2, -37, 30, '#fb8c00'); }
+      ctx.restore();
+    }
+    let num = 0;
+    for (let i = 0; i < q.n; i++) {
+      const total = at ? give.left[i] : job.parts[i];
+      for (let k = 0; k < total; k++) {
+        const p = itemPos(i, k), taken = minus && !at && k >= job.answer;
+        if (!taken) num++;
+        const now = !at && ask && !taken && num <= ask.mark && state === 'ask', last = now && num === ask.mark, up = last ? Math.max(0, 1 - (t - ask.markT) * 2.5) * 16 : 0;
+        ctx.globalAlpha = taken ? 0.35 : 1;
+        if (now) art.dot(p[0] + shift, p[1] - up, 16 * q.s, last ? '#ffd000' : 'rgba(255,255,255,.9)');
+        art.pic(lv.cargo[0], p[0] + shift, p[1] - up, 29 * q.s);
+        ctx.globalAlpha = 1;
+        if (taken) { const r = 11 * q.s; ctx.beginPath(); ctx.moveTo(p[0] + shift - r, p[1] - r); ctx.lineTo(p[0] + shift + r, p[1] + r); ctx.moveTo(p[0] + shift + r, p[1] - r); ctx.lineTo(p[0] + shift - r, p[1] + r); ctx.globalAlpha = 1; pen('#fff', 9 * q.s); pen('#e53935', 5 * q.s); }
+      }
+    }
+    if (ask && ask.mark && state === 'ask' && t - ask.markT < 1.2) { // число просто над тим, що рахуємо
+      let i = 0, k = ask.mark - 1;
+      const list = loads();
+      while (k >= list[i]) { k -= list[i]; i++; }
+      const p = itemPos(i, k);
+      art.text(String(ask.mark), p[0], p[1] - 44 * q.s, 58, '#fb8c00', '#fff');
+    }
+  }
+  function drawCars(q, shift, spin) {
+    const nx = build && state !== 'give' ? nextSlot() : ask ? ask.q.at : give ? give.q.at : -1;
+    lv.wagons.forEach(function (w, i) {
+      if (build && state !== 'give' && build.items.some(function (b) { return b.on && b.slot === i; })) return;
+      if (state === 'give' && build && build.items[0].on && build.items[0].slot === i) return;
+      const p = slotPos(i), empty = lv.build && state !== 'give' && state !== 'party' && lv.given.indexOf(i) < 0 && !(build && nextSlot() < 0) || w.hole;
+      if (lv.build && !empty && state === 'give' && give.left[i]) art.pic('🐶', p[0] + shift, p[1] - 84 * q.s, 46 * q.s);
+      ctx.save(); ctx.translate(p[0] + shift, p[1]); ctx.scale(p[2], p[2]);
+      if (!empty) art.wagonSide(w, spin, false, w.text && w.text.length > 1 ? 28 : 36);
       else {
-        if (i === nx) { const g = 1 + Math.sin(t * 6) * 0.04; ctx.translate(0, -40); ctx.scale(g, g); ctx.translate(0, 40); }
-        art.wagonSide({ text: '?', ghostColor: i === nx ? '#fb8c00' : null }, 0, true);
+        const done = ask && ask.doneT && i === nx, g = i === nx ? 1 + Math.sin(t * 6) * 0.05 : 1;
+        ctx.translate(0, -40); ctx.scale(g, g); ctx.translate(0, 40);
+        art.wagonSide({ text: done ? w.text : i === nx ? '?' : '', ghostColor: i === nx ? '#fb8c00' : null }, 0, true);
       }
       ctx.restore();
     });
-    else if (state !== 'depart') { // вага: скільки причепили з потрібного
-      const w = weight(), ok = w === lv.total, y = view.tall ? 190 : 78;
-      art.box(view.bw / 2 - 150, y - 48, 300, 96, 24, '#fff', ok ? '#43a047' : '#ffb300', 6);
-      art.text((chosen().map(function (q) { return q.w.num; }).join(' + ') || '?') + ' = ' + lv.total, view.bw / 2, y + 3, chosen().length > 2 ? 40 : 50, ok ? '#2e7d32' : '#1d3557');
-    }
-    const spin = state === 'depart' ? away / 20 : 0;
-    ctx.save(); ctx.translate(q.x - away, q.y); ctx.scale(q.s, q.s); art.locoSide(lv.loco, spin, t); ctx.restore();
-    if (lv.loco.shape === 'steam') for (let i = 0; i < 3; i++) { const k = (t * 0.6 + i / 3) % 1; art.dot(q.x - away - 42 * q.s + Math.sin(t * 2 + i) * 8, q.y - (106 + k * 70) * q.s, (7 + k * 15) * q.s, 'rgba(255,255,255,' + 0.8 * (1 - k) + ')'); }
-    build.items.forEach(function (it) {
-      const p = loosePos(it);
-      if (!it.on && state === 'depart') return; // зайві лишаються в депо
-      ctx.save(); ctx.translate(p[0] - (it.on ? away : 0) + (it.shake > 0 ? Math.sin(it.shake * 50) * 8 : 0), p[1] - (it.on ? 0 : Math.abs(Math.sin(t * 2.4 + it.i)) * 4)); ctx.scale(p[2], p[2]);
-      art.wagonSide(it.w, spin, false, it.w.text && it.w.text.length > 1 ? 28 : 36);
-      ctx.restore();
+  }
+  // Приклад великими цифрами: кольори чисел — як у вагончиків.
+  function drawSum() {
+    const q = ask.q, y = panelY(), parts = [], done = ask.doneT > 0;
+    if (q.op === 'count') parts.push([lv.cargo[0], null]);
+    else q.parts.forEach(function (x, i) { if (i) parts.push([q.op === 'minus' ? '−' : '+', '#546e7a']); parts.push([String(x), q.op === 'minus' && i ? '#e53935' : q.op === 'minus' ? '#1d3557' : partColor(i)]); });
+    parts.push(['=', '#546e7a'], [done ? String(q.answer) : '?', done ? '#2e7d32' : '#fb8c00']);
+    const size = view.tall ? 84 : 76, step = size * 0.86, wide = parts.length * step + 40, x0 = view.bw / 2 - (parts.length - 1) * step / 2;
+    art.box(view.bw / 2 - wide / 2, y - size * 0.68, wide, size * 1.36, 28, 'rgba(255,255,255,.96)', done ? '#43a047' : '#ffb300', 6);
+    parts.forEach(function (p, i) {
+      const big = i === parts.length - 1 ? size * (1 + Math.sin(t * 5) * 0.06) : size;
+      if (p[1]) art.text(p[0], x0 + i * step, y + 4, big, p[1]); else art.pic(p[0], x0 + i * step, y + 2, size * 0.8);
     });
-    if (lv.word) art.pic(lv.word[1], view.bw / 2, view.tall ? 190 : 74, view.tall ? 120 : 92);
-    if (state === 'enter') {
-      const a = view.tall ? 120 : 60;
-      if (!lv.word && !lv.total) art.text('Рівень ' + (lv.n + 1), view.bw / 2, a, 62, '#fff', '#1d6fb8');
-      else art.text('Рівень ' + (lv.n + 1), view.bw / 2, view.tall ? 80 : 322, 46, '#fff', '#1d6fb8');
-    } else if (state === 'build' && !build.doneT && idle > 11) {
-      const h = helpItem(), p = h && loosePos(h);
-      if (p) hand(p[0], p[1] - 44 * p[2]);
+  }
+  function drawOptions() {
+    const n = ask.q.options.length;
+    for (let i = 0; i < n; i++) {
+      const p = optionPos(i), off = ask.off.indexOf(i) >= 0, win = ask.doneT && ask.q.options[i] === ask.q.answer, k = Math.min(1, stateT * 4) * (win ? 1.15 + Math.sin(t * 9) * 0.05 : 1), s = p[2];
+      if (ask.doneT && !win) continue;
+      ctx.save(); ctx.translate(p[0] + (ask.bad === i && ask.shake > 0 ? Math.sin(ask.shake * 50) * 9 : 0), p[1]); ctx.scale(k, k);
+      ctx.globalAlpha = off ? 0.35 : 1;
+      art.box(-s / 2, -s / 2 + 8, s, s, 30, 'rgba(0,0,0,.18)');
+      art.box(-s / 2, -s / 2, s, s, 30, win ? '#43a047' : '#fff', win ? '#2e7d32' : '#ffb300', 7);
+      art.text(String(ask.q.options[i]), 0, 5, s * 0.66, win ? '#fff' : '#1d3557');
+      ctx.restore();
     }
+  }
+  // Хто чекає на вантаж.
+  function drawWaiting() {
+    if (build) return;
+    const h = basket(), q = give.q, happy = give.endT > 0, hop = happy ? Math.abs(Math.sin(t * 7)) * 22 : Math.sin(t * 3) * 3, w = view.tall ? 420 : 470;
+    art.box(h[0] - w / 2, h[1] - 52, w, 118, 26, '#cfd8dc', '#90a4ae', 5);
+    if (q.type === 'color') {
+      const c = q.color[1];
+      art.box(h[0] - w / 2 + 18, h[1] - 40, 110, 84, 8, '#fff8e7', c, 6);
+      ctx.beginPath(); ctx.moveTo(h[0] - w / 2 + 4, h[1] - 36); ctx.lineTo(h[0] - w / 2 + 73, h[1] - 92); ctx.lineTo(h[0] - w / 2 + 142, h[1] - 36); ctx.closePath(); ctx.fillStyle = c; ctx.fill();
+      art.box(h[0] - w / 2 + 56, h[1] - 4, 34, 48, 5, c);
+    } else art.pic(core.WHO[q.who][0], h[0] - w / 2 + 76, h[1] - 4 - hop, 128);
+    art.text(String(give.got), h[0] + w / 2 - 52, h[1] + 8, 78 + (happy ? Math.sin(t * 8) * 6 : 0), happy ? '#2e7d32' : '#1d3557', '#fff');
+  }
+  function landing(n) { // куди сідає n-й предмет на пероні
+    const h = basket(), i = n - 1;
+    return [h[0] - (view.tall ? 44 : 60) + (i % 5) * 36, h[1] - 18 + Math.floor(i / 5) * 40];
+  }
+  function drawFlying() {
+    give.items.forEach(function (it) {
+      const k = Math.min(1, it.t / 0.5), b = landing(it.n), dog = give.q.type === 'color', hop = give.endT ? Math.abs(Math.sin(t * 7 + it.n)) * 8 : 0;
+      art.pic(dog ? '🐶' : lv.cargo[0], it.from[0] + (b[0] - it.from[0]) * k, it.from[1] + (b[1] - it.from[1]) * k - Math.sin(k * Math.PI) * 70 - hop, 34);
+    });
+  }
+  function yardHint() {
+    if (state === 'build' && !build.doneT && idle > 8) { const h = helpItem(), p = h && loosePos(h); if (p) hand(p[0], p[1] - 44 * p[2]); }
+    if (state === 'ask' && !ask.doneT && !ask.auto && (idle > 20 || ask.wrong > 1 && idle > 4)) { const p = optionPos(ask.q.options.indexOf(ask.q.answer)); ask.helped = true; hand(p[0], p[1]); }
+    if (state === 'give' && !give.endT && stateT > 1.6 && give.from < 0) {
+      if (build) { const p = loosePos(build.items[0]); hand(p[0], p[1] - 44 * p[2]); } else if (idle > (lv.c < 2 ? 1 : 3)) { const p = slotPos(nextFull()); hand(p[0], p[1] - 40); }
+    }
+  }
+  // Свято: увесь потяг і всі, до кого він їздив.
+  function partyDraw() {
+    yardDraw();
+    const who = lv.trips.map(function (q) { return q.type === 'num' ? core.WHO[q.who][0] : q.type === 'color' ? '🐶' : lv.word[1]; }), y = view.tall ? 720 : 462;
+    if (lv.word) art.text(lv.word[0], view.bw / 2, y, Math.min(150, view.w / lv.word[0].length * 1.1), '#fff', '#1d6fb8');
+    else who.concat(lv.build ? who.concat(who) : []).forEach(function (e, i, all) { art.pic(e, view.bw / 2 + (i - (all.length - 1) / 2) * 150, y - Math.abs(Math.sin(t * 6 + i)) * 26, 110); });
+    art.text('🏆', view.bw / 2, view.tall ? 180 : 80, lv.word ? 1 : 110 + Math.sin(t * 4) * 6, '#000');
   }
   function giftDraw() {
     const X = -view.ox, Y = -view.oy, cx = view.bw / 2, cy = view.bh * 0.5, next = core.LOCOS[(lv.n + 1) % core.LOCOS.length], k = Math.min(1, stateT / 0.7), e = 1 - Math.pow(1 - k, 3), s = Math.min(2.3, view.w / 230) * e;
@@ -590,26 +834,23 @@
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (!lv) { ctx.clearRect(0, 0, canvas.width, canvas.height); return; }
     ctx.setTransform(view.k, 0, 0, view.k, view.ox * view.k, view.oy * view.k);
-    if (state === 'enter' || state === 'build' || state === 'depart') { yardDraw(); sparks(); return; }
+    if (state === 'party') { partyDraw(); sparks(); return; }
+    if (state !== 'run' && state !== 'gift') { yardDraw(); sparks(); return; }
     if (state === 'gift') { giftDraw(); sparks(); return; }
     ctx.drawImage(ground, -view.ox, -view.oy, view.w, view.h);
-    if (state !== 'party') routeLights();
-    drawStations();
+    routeLights();
+    drawStars();
     drawTrain();
+    drawStations();
     drawClosed();
     drawBlocks();
     drawSwitches();
     smoke.forEach(function (b) { ctx.globalAlpha = Math.min(0.75, b.life); art.dot(b.x, b.y, b.r, '#fff'); });
     ctx.globalAlpha = 1;
-    if (unload) unload.items.forEach(function (it) { // вантаж стрибає на станцію
-      const k = Math.min(1, it.t / 0.6), h = house(unload.st);
-      if (k < 1) art.pic(it.size > 1 ? '📦' : cargoNow(), it.from[0] + (h[0] - it.from[0]) * k, it.from[1] + (h[1] - it.from[1]) * k - Math.sin(k * Math.PI) * 80, 36);
-    });
-    if (state === 'run') drawCard();
-    if (state === 'unload') drawOrder();
+    drawCard();
+    drawDots();
     hint();
     floats.forEach(function (f) { ctx.globalAlpha = Math.min(1, (1.2 - f.t) * 2); art.text(f.text, f.x, f.y - f.t * 40, 64, '#ff8c1a', '#fff'); ctx.globalAlpha = 1; });
-    if (state === 'party') art.text('🏆', view.bw / 2, view.bh / 2 - 20, 110 + Math.sin(t * 4) * 6, '#000');
     sparks();
   }
   function sparks() {
@@ -655,7 +896,8 @@
   window.addEventListener('resize', resize);
   document.addEventListener('visibilitychange', function () {
     audio.setHidden(document.hidden);
-    if (!document.hidden && state === 'run' && run.state === 'ready') sayClue(); // нагадуємо завдання
+    if (document.hidden || !lv) return;
+    if (state === 'ask' && !ask.doneT) sayTask(); else if (state === 'run' && run.state === 'ready') sayWay(); // нагадуємо завдання
   });
   if (root.stats) root.stats.onClose = function () { if (updateReady && state === 'menu') location.reload(); };
 
@@ -674,6 +916,6 @@
   requestAnimationFrame(frame);
   root.main = {
     update: update,
-    peek: function () { return { state: state, lv: lv, run: run, build: build, view: view, idle: idle, helped: helped, progress: progress, P: P, button: button, house: house, loosePos: loosePos, card: card, place: place, packAt: packAt, unload: unload, helpItem: build && helpItem }; }
+    peek: function () { return { state: state, stateT: stateT, lv: lv, run: run, build: build, ask: ask, give: give, view: view, idle: idle, progress: progress, P: P, button: button, house: house, loosePos: loosePos, slotPos: slotPos, itemPos: itemPos, optionPos: optionPos, card: card, place: place, helpItem: build && lv.build && helpItem }; }
   };
 })(window.RG = window.RG || {});

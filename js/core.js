@@ -16,17 +16,27 @@
     { id: 'metro', shape: 'diesel', body: '#26a69a', cab: '#00796b', trim: '#ffeb3b' },
     { id: 'gold', shape: 'fast', body: '#ffd54f', cab: '#ef6c00', trim: '#c62828' }
   ];
-  core.COLORS = [['red', '#e53935'], ['blue', '#1e88e5'], ['green', '#43a047'], ['yellow', '#fbc02d'], ['violet', '#8e24aa']];
-  core.ANIMALS = [['cow', '🐮'], ['sheep', '🐑'], ['pig', '🐷'], ['chicken', '🐔'], ['rabbit', '🐰']];
-  core.LETTERS = 'ОАМТНРСІКЛПЕВИДУ'.split('');
-  // Слово, картинка й ключ запису, якщо це не «Слово!».
-  core.WORDS = [['СОВА', '🦉'], ['ВОДА', '💧'], ['ВОВК', '🐺'], ['СЛОН', '🐘'], ['ЛІТАК', '✈️'], ['КАВУН', '🍉'], ['ЛИМОН', '🍋'], ['АКУЛА', '🦈'],
-    ['ПЕСИК', '🐶', 'Песик'], ['КОТИК', '🐱', 'Котик'], ['МІСТО', '🏙️', 'Місто'], ['РАКЕТА', '🚀'], ['КОРОВА', '🐮'], ['ДЕРЕВО', '🌳'], ['ДЕЛЬФІН', '🐬', 'Дельфін'], ['ТРАКТОР', '🚜', 'Трактор'], ['АВТОБУС', '🚌', 'Автобус'], ['ЗАЙЧИК', '🐰', 'Зайчик']];
-  core.wordKey = function (w) { return w[2] || w[0][0] + w[0].slice(1).toLowerCase() + '!'; };
-  core.CARGO = ['🍎', '🎁', '🧸', '🥕', '⚽', '🍉', '📦', '🌻'];
+  // Колір, відтінок і куди везти (ключ запису).
+  core.COLORS = [['red', '#e53935', 'Вези на червону станцію!'], ['blue', '#1e88e5', 'Вези на синю станцію!'], ['green', '#43a047', 'Вези на зелену станцію!'],
+    ['yellow', '#fbc02d', 'Вези на жовту станцію!'], ['violet', '#8e24aa', 'Вези на фіолетову станцію!']];
+  // Хто чекає на вантаж: малюнок, куди везти, подяка.
+  core.WHO = {
+    cow: ['🐮', 'Вези до корівки!', 'Корівка задоволена! Каже: му-у, дякую!'],
+    sheep: ['🐑', 'Вези до овечки!', 'Овечки ситі та задоволені: бе-е!'],
+    pig: ['🐷', 'Вези до поросятка!', 'Поросятко каже: хрю-хрю!'],
+    chicken: ['🐔', 'Вези до курочки!', 'Курочка каже: ко-ко-ко!'],
+    rabbit: ['🐰', 'Вези до зайчика!', 'Зайчик стрибає: стриб-стриб!'],
+    baba: ['👵', 'Поїзд везе яблука для бабусі!', 'Яблука на місці! Буде яблучний пиріг!']
+  };
+  core.CARGO = [['🍎', 'Скільки тут яблучок?'], ['🥕', 'Скільки тут морквинок?'], ['🌽', 'Скільки тут качанів кукурудзи?'], ['🥬', 'Скільки тут капуст?']];
+  core.LETTERS = 'ОАМТНРСІКЛПЕВИДУБ'.split('');
+  // Від найрідніших до знайомих, по 3–4 літери; «Ромчик» довший, зате свій.
+  core.WORDS = [['ТАТО', '👨'], ['МАМА', '👩'], ['БАБА', '👵'], ['РОМЧИК', '👦'], ['КІТ', '🐱'], ['ДІМ', '🏠'], ['ПЕС', '🐶'], ['СИР', '🧀'], ['ЛЕВ', '🦁'], ['НІС', '👃'],
+    ['СОВА', '🦉'], ['ВОДА', '💧'], ['КИТ', '🐳'], ['СЛОН', '🐘'], ['ЛИС', '🦊'], ['ВОВК', '🐺']];
+  core.wordKey = function (w) { return w[0][0] + w[0].slice(1).toLowerCase() + '!'; };
   const HEAD = core.HEAD = 190;           // де стоїть носом потяг у депо
   core.LOCO = 100; core.WAGON = 79;        // довжина локомотива й вагончика разом зі зчіпкою
-  const SPEED = 125;
+  const SPEED = 165;
 
   function rngOf(seed) { let s = (seed + 1) * 48271 % 2147483647; return function () { s = s * 16807 % 2147483647; return s / 2147483647; }; }
   core.rngOf = rngOf;
@@ -63,100 +73,117 @@
   // Кнопка стрілки стоїть поруч із колією, щоб потяг її не ховав.
   core.buttonAt = function (s) { return [s.u - 30, s.v - 62]; };
 
-  // Завдання рейсу. На станціях відповіді, на картці — приклад, ряд, купа ящиків або слово.
-  const KINDS = ['tens', 'sum', 'next', 'missing', 'minus', 'first', 'sum3'];
-  core.kindAt = function (n) { return n < KINDS.length ? KINDS[n] : KINDS[(n * 3 + 1) % KINDS.length]; };
+  // Що робимо на рівні. Приклади до десяти: спершу з двох чисел, далі з трьох.
+  const PLAN = ['count', 'word', 'sum', 'seq', 'minus', 'word', 'sum', 'pattern', 'sum3', 'word', 'minus', 'gap'];
+  const LATE = ['mix', 'word', 'sum3', 'pattern', 'minus', 'word', 'seq', 'sum', 'word', 'mix', 'gap', 'sum3'];
+  core.kindAt = function (c) { return c < PLAN.length ? PLAN[c] : LATE[(c - PLAN.length) % LATE.length]; };
+  const seen = function (c, kinds) { let k = 0; for (let i = 0; i < c; i++) if (kinds.indexOf(core.kindAt(i)) >= 0) k++; return k; };
   const between = function (rng, a, b) { return a + Math.floor(rng() * (b - a + 1)); };
+  const range = function (a, b) { return Array.from({ length: b - a + 1 }, function (_, i) { return a + i; }); };
 
-  function signs(kind, k, rng, n) {
-    if (kind === 'first' || kind === 'missing') {
-      const used = {}, out = [];
-      shuffled(core.WORDS, rng).forEach(function (w) {
-        if (out.length >= k) return;
-        const at = kind === 'first' ? 0 : between(rng, 1, w[0].length - 1), l = w[0][at];
-        if (used[l] || l === 'Ь') return;
-        used[l] = 1;
-        out.push({ key: l, text: l, word: w, at: at, pic: w[1] });
-      });
-      return out;
-    }
-    // Відповіді близькі одна до одної: навмання не вгадаєш.
-    const lo = kind === 'tens' ? 11 : kind === 'next' ? 12 : kind === 'minus' ? 2 : kind === 'sum3' ? 6 : 7;
-    const hi = kind === 'tens' || kind === 'next' ? Math.min(50, 26 + n) : kind === 'minus' ? Math.min(15, 8 + Math.floor(n / 4)) : Math.min(20, 12 + Math.floor(n / 4));
-    const x0 = between(rng, lo, hi), near = shuffled([1, -1, 2, -2, 10, -10, 3, -3, 4, -4, 5, -5], rng).map(function (d) { return x0 + d; }).filter(function (x) { return x >= lo && x <= hi; });
-    return shuffled([x0].concat(near.slice(0, k - 1)), rng).map(function (x) {
-      const o = { key: String(x), text: String(x), num: x };
-      if (kind === 'sum') { o.a = between(rng, Math.max(1, x - 9), Math.min(9, x - 1)); if (x > 18) o.a = 10; o.b = x - o.a; }
-      if (kind === 'sum3') { o.a = between(rng, 1, Math.min(9, x - 2)); o.b = between(rng, Math.max(1, x - o.a - 9), Math.min(9, x - o.a - 1)); o.c = x - o.a - o.b; }
-      if (kind === 'minus') { o.b = between(rng, 1, Math.min(9, 20 - x)); o.a = x + o.b; }
-      if (kind === 'next') { const st = x % 10 === 0 && x > 20 ? 10 : x % 5 === 0 && x > 14 ? 5 : between(rng, 1, 2); o.row = [x - st * 3, x - st * 2, x - st].filter(function (q) { return q >= 0; }); }
-      return o;
+  // Приклад із відповіддю x; parts — скільки чого лежить у вагончиках (у відніманні: було й забрали).
+  function task(op, x, c, rng) {
+    let parts = [x];
+    if (op === 'sum') { const a = between(rng, 1, x - 1); parts = [a, x - a]; }
+    if (op === 'sum3') { const a = between(rng, 1, Math.min(5, x - 2)), b = between(rng, 1, Math.min(5, x - a - 1)); parts = [a, b, x - a - b]; }
+    if (op === 'minus') { const b = between(rng, 1, Math.min(4, (c < 6 ? 6 : 10) - x)); parts = [x + b, b]; }
+    return { type: 'num', op: op, parts: parts, answer: x, options: options(x, rng) };
+  }
+  // Три відповіді поруч одна з одною.
+  function options(x, rng) {
+    const near = shuffled([x - 1, x + 1, x - 2, x + 2].filter(function (q) { return q > 0 && q <= 10; }), rng);
+    return shuffled([x].concat(near.slice(0, 2)), rng);
+  }
+  const SPAN = { count: [4, 8], sum: [3, 6], minus: [1, 5], sum3: [4, 8] };
+  function numbers(lv, k, c, rng) {
+    const ops = lv.kind === 'mix' ? ['sum', 'minus', 'sum3'] : [lv.kind, lv.kind, lv.kind], used = [];
+    lv.cargo = core.CARGO[seen(c, ['count', 'sum', 'sum3', 'minus', 'mix']) % core.CARGO.length];
+    const many = Math.min(3, k), who = shuffled(Object.keys(core.WHO).filter(function (w) { return w !== 'baba'; }), rng);
+    if (lv.cargo[0] === '🍎') who.splice(between(rng, 0, many - 1), 0, 'baba');
+    lv.trips = ops.slice(0, many).map(function (op, i) {
+      const lo = op === 'sum' && c > 5 ? 5 : SPAN[op][0], hi = op === 'count' ? 8 : op === 'minus' ? (c < 6 ? 5 : 8) : c < 6 ? 6 : c < 12 && op === 'sum3' ? 8 : 10;
+      const x = shuffled(range(lo, hi).filter(function (q) { return used.indexOf(q) < 0; }), rng)[0];
+      used.push(x);
+      return Object.assign(task(op, x, c, rng), { who: who[i] });
     });
+    const rest = shuffled(range(1, 10).filter(function (q) { return used.indexOf(q) < 0; }), rng);
+    return lv.trips.map(function (q) { return { num: q.answer, who: q.who }; })
+      .concat(rest.slice(0, k - many).map(function (x, i) { return { num: x, who: who[many + i] }; }));
+  }
+  // Слово з порожніми вагончиками: по кожну літеру їдемо на її станцію.
+  function letters(lv, k, c, rng) {
+    const no = seen(c, ['word']);
+    lv.word = core.WORDS[no % core.WORDS.length];
+    const w = lv.word[0].split(''), fit = shuffled(range(0, w.length - 1), rng), holes = [];
+    if (no < 3) fit.sort(function (a, b) { return (b % 3 === 0) - (a % 3 === 0) || a - b; }); // спершу перша й остання
+    fit.forEach(function (i) {
+      if (holes.length < (no < 8 ? 2 : Math.min(3, k)) && core.LETTERS.indexOf(w[i]) >= 0 && !holes.some(function (q) { return w[q] === w[i]; })) holes.push(i);
+    });
+    holes.sort(function (a, b) { return a - b; });
+    const twin = { 'І': 'И', 'И': 'І' }; // «кіт» і «кит» не плутаємо
+    lv.trips = holes.map(function (at) {
+      const l = w[at], other = shuffled(core.LETTERS.filter(function (q) { return q !== l && q !== twin[l]; }), rng);
+      return { type: 'letter', at: at, answer: l, options: shuffled([l].concat(other.slice(0, 2)), rng) };
+    });
+    lv.wagons = w.map(function (l, i) { return { text: l, hole: holes.indexOf(i) >= 0, color: core.COLORS[(i + lv.n) % core.COLORS.length][1] }; });
+    const free = shuffled(core.LETTERS.filter(function (q) { return w.indexOf(q) < 0; }), rng);
+    return lv.trips.map(function (q) { return { text: q.answer }; }).concat(free.slice(0, k - holes.length).map(function (l) { return { text: l }; }));
   }
 
-  // Збирання потяга: ряд чисел, слово, вага (сума), візерунок, пропущені числа.
-  const BUILDS = core.BUILDS = ['seq', 'word', 'weight', 'pattern', 'gap'];
-  function buildPlan(lv, n, rng) {
-    const bk = lv.build = BUILDS[n % BUILDS.length], round = Math.floor(n / BUILDS.length), W5 = core.COLORS.map(function (c) { return { key: c[0], color: c[1] }; });
-    const paint = function (w, i) { w.color = w.color || core.COLORS[(i + n) % core.COLORS.length][1]; return w; };
+  // Збирання потяга: ряд чисел, візерунок, пропущені числа. Далі песики їдуть на кольорову станцію.
+  function buildPlan(lv, k, c, rng) {
+    const bk = lv.build = lv.kind, round = seen(c, [bk]), W5 = core.COLORS.map(function (q) { return { key: q[0], color: q[1] }; });
+    const paint = function (w, i) { w.color = w.color || core.COLORS[(i + lv.n) % core.COLORS.length][1]; return w; };
     const numb = function (x) { return { text: String(x), num: x }; };
     let extra = [];
     lv.given = [];
-    if (bk === 'word') {
-      lv.word = core.WORDS[(round * 5 + 1) % core.WORDS.length];
-      lv.wagons = lv.word[0].split('').map(function (c) { return { text: c }; });
-      extra = shuffled(core.LETTERS.filter(function (c) { return lv.word[0].indexOf(c) < 0; }), rng).slice(0, lv.wagons.length > 5 ? 1 : 2).map(function (c) { return { text: c }; });
-    } else if (bk === 'pattern') {
-      const c = shuffled(W5, rng), unit = [[0, 1], [0, 1, 1], [0, 1, 2], [0, 0, 1], [0, 1, 0, 2]][round % 5], many = Math.min(7, unit.length * 2 + 1 + (round > 4 ? 1 : 0));
-      lv.wagons = Array.from({ length: Math.max(6, many) }, function (_, i) { return Object.assign({}, c[unit[i % unit.length]]); });
-      const show = Math.max(unit.length + 1, lv.wagons.length - 3);
-      lv.given = lv.wagons.map(function (_, i) { return i; }).slice(0, show);
-      extra = [Object.assign({}, c[3])];
-      if (unit.length > 2) extra.push(Object.assign({}, c[4]));
-    } else if (bk === 'weight') {
-      // Паровоз чекає рівно таку вагу. Підходить будь-який правильний набір.
-      const picks = round < 2 ? 2 : 3, own = [];
-      while (own.length < picks) { const x = between(rng, 2, round < 2 ? 7 : 9); if (own.indexOf(x) < 0) own.push(x); }
-      lv.total = own.reduce(function (a, b) { return a + b; }, 0);
-      const rest = shuffled([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].filter(function (x) { return own.indexOf(x) < 0 && x !== lv.total; }), rng);
-      lv.answer = own.slice();
-      lv.wagons = [];
-      extra = own.concat(rest.slice(0, 2)).map(numb);
+    if (bk === 'pattern') {
+      const q = shuffled(W5, rng), unit = [[0, 1], [0, 1, 1], [0, 1, 2], [0, 0, 1]][round % 4], many = unit.length > 2 ? 6 : 5;
+      lv.wagons = Array.from({ length: many }, function (_, i) { return Object.assign({}, q[unit[i % unit.length]]); });
+      lv.given = range(0, Math.max(unit.length, many - 3 + (round ? 0 : 1)));
+      if (lv.given.length > many - 2) lv.given.length = many - 2;
+      extra = [Object.assign({}, q[3])];
     } else {
-      const step = [1, 2, 10, 5, 1, 2][(round + (bk === 'gap' ? 1 : 0)) % 6], back = round % 3 === 2, many = bk === 'gap' ? 6 : 5;
-      const top = Math.floor((50 - step * (many - 1)) / (step > 2 ? step : 1)), first = step > 2 ? step * between(rng, 0, Math.min(top, 3)) + (step === 5 || step === 10 ? step : 0) : between(rng, 8, Math.min(top, 14 + n * 2));
-      let row = Array.from({ length: many }, function (_, i) { return first + i * step; });
-      row = row.filter(function (x) { return x <= 100; });
+      // Понад десять — зрідка й лише поруч із десяткою: 8, 9, 10, 11, 12.
+      const teens = c > 11 && round % 3 === 2, two = c > 11 && round % 3 === 1, back = bk === 'seq' && c > 11 && round % 2 === 1;
+      const first = teens ? 8 : two ? 2 : between(rng, 1, 6);
+      const row = Array.from({ length: 5 }, function (_, i) { return first + i * (two ? 2 : 1); });
       if (back) row.reverse();
       lv.wagons = row.map(numb);
-      lv.given = bk === 'gap' ? [0, 2, 4] : step === 1 && !back ? [0] : [0, 1];
-      extra = [row[2] + (step > 2 ? 1 : step * many), row[3] - step * many - 1].filter(function (x) { return x > 0 && row.indexOf(x) < 0; }).slice(0, 2).map(numb);
+      lv.given = bk === 'gap' ? [0, 2, 4] : [0, 1];
+      extra = shuffled(range(1, 10).filter(function (x) { return row.indexOf(x) < 0; }), rng).slice(0, bk === 'gap' ? 2 : 1).map(numb);
     }
     lv.wagons.forEach(paint);
     const need = lv.wagons.filter(function (_, i) { return lv.given.indexOf(i) < 0; });
     lv.loose = shuffled(need.concat(extra).map(function (w, i) { return paint(Object.assign({}, w), i + 2); }), rng);
-    const same = function (a, b) { return a.text ? a.text === b.text : a.key === b.key; };
-    if (need.length > 1 && need.every(function (w, i) { return same(w, lv.loose[i]); })) lv.loose.reverse();
+    if (need.every(function (w, i) { return core.same(w, lv.loose[i]); })) lv.loose.reverse();
+    const col = shuffled(core.COLORS, rng).slice(0, k);
+    lv.trips = [{ type: 'color', color: col[0], who: 'dog' }];
+    return col.map(function (q) { return { color: q }; });
   }
+  core.same = function (a, b) { return a.text ? a.text === b.text : a.key === b.key; };
 
-  // Скільки ящиків просить станція і якими пачками їх можна брати.
-  core.PACKS = [10, 5, 2, 1];
-  core.orderAt = function (n, trip) { const rng = rngOf(n * 11 + trip); return between(rng, 6 + Math.min(10, n), Math.min(50, 14 + n * 2)); };
-  core.bestPack = function (left) { return core.PACKS.filter(function (p) { return p <= left; })[0]; };
-
-  core.makeLevel = function (n) {
-    const rng = rngOf(n), grid = n % 2 === 1, k = grid ? (n < 4 ? 3 : 4) : n < 2 ? 3 : 4 + (n % 6 === 4 ? 1 : 0);
-    const lv = { n: n, kind: core.kindAt(n), theme: core.THEMES[n % core.THEMES.length], loco: core.LOCOS[n % core.LOCOS.length], edges: [], switches: [], stations: [], grid: grid };
+  // n — номер рівня для дитини (світ, паровоз), c — котрий він за складністю.
+  core.makeLevel = function (n, c) {
+    if (c === undefined) c = n;
+    const rng = rngOf(c * 7 + 3), grid = c > 4 && c % 2 === 1, k = c < 2 ? 2 : grid || c < 12 ? 3 : 4; // мережа на чотири станції вже заплутана
+    const lv = { n: n, c: c, kind: core.kindAt(c), theme: core.THEMES[n % core.THEMES.length], loco: core.LOCOS[n % core.LOCOS.length], edges: [], switches: [], stations: [], grid: grid };
     const gap = Math.min(grid ? 140 : 190, 400 / (k - 1)), top = W / 2 - gap * (k - 1) / 2 + 12;
-    const sg = signs(lv.kind, k, rng, n);
-    for (let i = 0; i < k; i++) lv.stations.push({ i: i, u: 836, v: top + gap * i, sign: sg[i], served: false });
+    const make = lv.kind === 'word' ? letters : ['seq', 'gap', 'pattern'].indexOf(lv.kind) >= 0 ? buildPlan : numbers;
+    const sg = make(lv, k, c, rng), order = shuffled(range(0, k - 1), rng);
+    // У мережі до середньої станції кілька доріг, тож перший рейс туди: там є що об'їжджати.
+    if (grid) { const at = order.indexOf(0), t = order[1]; order[1] = 0; order[at] = t; }
+    order.forEach(function (from, i) {
+      lv.stations.push({ i: i, u: 836, v: top + gap * i, sign: sg[from], served: false });
+      if (lv.trips[from]) lv.trips[from].st = i;
+    });
     const add = function (e, from, to) { e.i = lv.edges.length; e.from = from; e.to = to; lv.edges.push(e); return e.i; };
-    if (grid) web(lv, k, top, gap, add); else tree(lv, k, n, add);
+    if (grid) web(lv, k, top, gap, add); else tree(lv, k, c, add);
     lv.switches.forEach(function (s) { s.state = rng() < 0.5 ? 0 : 1; });
 
-    lv.trips = shuffled(lv.stations.map(function (s) { return s.i; }), rng).slice(0, 3);
     // Закриті колії: щорейсу інші. До станції завжди лишається хоч одна дорога.
-    lv.closed = lv.trips.map(function (st) {
+    lv.closed = lv.trips.map(function (q) {
+      const st = q.st;
       if (!grid) return [];
       let way = [];
       (function walk(to) { // випадкова дорога, яка лишиться відкритою
@@ -165,21 +192,19 @@
         return shuffled([0, 1], rng).some(function (o) { way.push(s.outs[o]); if (walk(lv.edges[s.outs[o]].to)) return true; way.pop(); return false; });
       })(lv.edges[lv.start].to);
       const useful = lv.edges.filter(function (e) { return e.i !== lv.start && way.indexOf(e.i) < 0 && core.leads(lv, e.to, st, []); }).map(function (e) { return e.i; });
-      return shuffled(useful, rng).slice(0, n < 4 ? 1 : n < 12 ? 2 : 3);
+      return shuffled(useful, rng).slice(0, c < 10 ? 1 : 2);
     });
-    if (core.goesTo(lv, lv.closed[0]) === lv.trips[0]) { // перший рейс завжди потребує хоч однієї стрілки
-      const s = lv.switches[lv.edges[lv.start].to.sw], other = lv.edges[s.outs[1 - s.state]];
-      if (!core.leads(lv, other.to, lv.trips[0], lv.closed[0]) || lv.closed[0].indexOf(other.i) >= 0) s.state = 1 - s.state;
-      else { const e = core.wayTo(lv, lv.trips[0], lv.closed[0]), q = lv.switches[lv.edges[e[e.length - 1]].from.sw]; q.state = 1 - q.state; }
+    // Перший рейс завжди потребує хоч однієї стрілки. Далі це виходить саме: станції різні.
+    if (core.goesTo(lv, lv.closed[0]) === lv.trips[0].st) {
+      const way = core.wayTo(lv, lv.trips[0].st, lv.closed[0]), q = lv.switches[lv.edges[way[way.length - 1]].from.sw];
+      q.state = 1 - q.state;
     }
-    lv.cargo = shuffled(core.CARGO, rng);
-    lv.orders = lv.trips.map(function (_, t) { return core.orderAt(n, t); });
-    buildPlan(lv, n, rng);
 
     // Перешкоди: одна на рейс, лише там, де немає закритих колій.
     lv.blocks = [];
-    if (!grid) lv.trips.forEach(function (st, t) {
+    if (!grid && c > 1) lv.trips.forEach(function (q, t) {
       if (rng() > 0.6) return;
+      const st = q.st;
       const way = core.wayTo(lv, st, []), e = lv.edges[way[1 + Math.floor(rng() * (way.length - 1))]];
       // Подалі від кнопок стрілок, щоб палець не плутав корівку зі стрілкою.
       const spot = [0.5, 0.6, 0.42, 0.7, 0.78].map(function (k) { return e.len * k; }).filter(function (s) {
@@ -259,17 +284,23 @@
 
   // --- рух ---
   // Стани: ready (у депо), go, block (чекає, доки приберуть перешкоду), arrive, back (здає до хибної
-  // стрілки), wait (стоїть перед нею), home (повертається в депо), done.
+  // стрілки), wait (стоїть перед нею), done.
   core.createRun = function (lv) {
     const r = { lv: lv, trip: 0, state: 'ready', route: [lv.start], s: 0, speed: 0, wrong: 0, t: 0, need: null };
     const base = core.HEAD + 700; // нуль — початок першої ділянки, вона починається за краєм
     r.s = base;
-    r.cars = 4; // скільки вагончиків їде мапою
-    r.length = core.LOCO + core.WAGON * r.cars;
+    // Скільки вагончиків їде мапою: стільки ж, скільки дитина бачила в депо.
+    function couple() {
+      const q = lv.trips[r.trip];
+      r.cars = q.type !== 'num' ? Math.min(5, lv.wagons.length) : q.op === 'minus' ? 1 : q.parts.length;
+      r.length = core.LOCO + core.WAGON * r.cars;
+    }
+    couple();
     r.closed = function () { return lv.closed[r.trip] || []; };
     // Чи веде ця ділянка до потрібної станції.
     r.good = function (e) { return r.closed().indexOf(e) < 0 && core.leads(lv, lv.edges[e].to, r.target(), r.closed()); };
-    r.target = function () { return lv.trips[r.trip]; };
+    r.job = function () { return lv.trips[Math.min(r.trip, lv.trips.length - 1)]; };
+    r.target = function () { return r.job().st; };
     const total = function () { return r.route.reduce(function (a, i) { return a + lv.edges[i].len; }, 0); };
     // Точка на пройденому шляху: s від початку першої ділянки.
     r.at = function (s) {
@@ -308,10 +339,10 @@
       return out;
     };
 
-    // Повертає подію: null, 'block', 'arrive', 'wrong', 'wait', 'resume', 'home', 'done'.
+    // Повертає подію: null, 'block', 'arrive', 'wrong', 'wait', 'resume'.
     r.update = function (dt) {
       r.t += dt;
-      const slow = lv.n < 3 ? 0.8 : 1, want = r.state === 'go' ? SPEED * slow : r.state === 'back' ? -SPEED * 1.7 : r.state === 'home' ? -SPEED * 3 : 0;
+      const want = r.state === 'go' ? SPEED : r.state === 'back' ? -SPEED * 1.7 : 0;
       r.speed += Math.max(-420 * dt, Math.min(420 * dt, want - r.speed));
       if (r.state === 'wait') {
         r.speed = 0;
@@ -347,16 +378,6 @@
         if (r.s <= r.backTo) { r.s = r.backTo; r.speed = 0; trim(); r.state = 'wait'; r.t = 0; return 'wait'; }
         return null;
       }
-      if (r.state === 'home') {
-        r.s += r.speed * dt;
-        trim();
-        if (r.s <= base) {
-          r.s = base; r.speed = 0; r.route = [lv.start]; r.trip++; r.wrong = 0; r.t = 0;
-          if (r.trip >= lv.trips.length) { r.state = 'done'; return 'done'; }
-          r.state = 'ready';
-          return 'home';
-        }
-      }
       return null;
     };
     // Перша стрілка, що завела не туди.
@@ -371,16 +392,24 @@
       return 'wrong';
     }
     function trim() { while (r.route.length > 1 && r.s < startOf(r.route.length - 1)) r.route.pop(); }
-    r.leave = function () { if (r.state === 'arrive') { r.state = 'home'; r.t = 0; } };
+    // Вантаж віддано: наступний рейс знову з депо.
+    r.leave = function () {
+      if (r.state !== 'arrive') return;
+      r.trip++; r.s = base; r.speed = 0; r.route = [lv.start]; r.wrong = 0; r.t = 0;
+      r.state = r.trip >= lv.trips.length ? 'done' : 'ready';
+      if (r.state === 'ready') couple();
+    };
     return r;
   };
 
   // --- прогрес ---
+  // start — з якого рівня почалася ця версія гри: номер рівня росте далі, а завдання йдуть від найпростіших.
   core.load = function (str) {
-    const p = { level: 0, stars: 0 };
+    const p = { level: 0, stars: 0, start: 0 }, fine = function (x) { return typeof x === 'number' && x >= 0 && x < 1e6; };
     try {
       const d = JSON.parse(str) || {};
-      Object.keys(p).forEach(function (k) { if (typeof d[k] === 'number' && d[k] >= 0 && d[k] < 1e6) p[k] = Math.floor(d[k]); });
+      Object.keys(p).forEach(function (k) { if (fine(d[k])) p[k] = Math.floor(d[k]); });
+      if (!fine(d.start) || p.start > p.level) p.start = p.level;
     } catch (e) { /* зіпсоване збереження — починаємо спочатку */ }
     return p;
   };

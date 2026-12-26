@@ -111,16 +111,25 @@
     wheel(-25, -11, 11, -spin); wheel(25, -11, 11, -spin);
   };
 
-  // Станція: будиночок із великою табличкою. x, y — середина.
-  art.station = function (s, t, happy, narrow) {
-    const w = narrow ? 88 : 104, h = 58, g = s.sign, roof = g.color || '#e57373';
-    box(-w / 2 - 6, h / 2 + 2, w + 12, 12, 5, '#b0bec5');
-    box(-w / 2, -h / 2 + 4, w, h, 6, '#fff8e7', 'rgba(0,0,0,.18)', 3);
-    c.beginPath(); c.moveTo(-w / 2 - 9, -h / 2 + 7); c.lineTo(0, -h / 2 - 27); c.lineTo(w / 2 + 9, -h / 2 + 7); c.closePath(); c.fillStyle = roof; c.fill(); c.strokeStyle = 'rgba(0,0,0,.2)'; c.lineWidth = 3; c.stroke();
-    if (g.pic && !g.word) art.pic(g.pic, 0, 6, 50);
-    else if (g.text) art.text(g.text, 0, 7, g.text.length > 1 ? 44 : 52, '#1d3557');
-    else { box(-15, 2, 30, 32, 5, roof); box(-w / 2 + 8, 4, 18, 18, 4, '#90caf9'); box(w / 2 - 26, 4, 18, 18, 4, '#90caf9'); }
-    if (happy) { dot(w / 2 - 2, -h / 2 + 2, 15, '#43a047'); c.beginPath(); c.moveTo(w / 2 - 9, -h / 2 + 2); c.lineTo(w / 2 - 4, -h / 2 + 8); c.lineTo(w / 2 + 6, -h / 2 - 5); c.strokeStyle = '#fff'; c.lineWidth = 5; c.lineCap = 'round'; c.stroke(); }
+  // Відкритий вагончик під вантаж: предмети лежать згори, на борту — скільки їх.
+  art.wagonOpen = function (color, w, pitch, spin, label) {
+    c.strokeStyle = '#455a64'; c.lineWidth = 6; c.beginPath(); c.moveTo(-pitch / 2, -20); c.lineTo(pitch / 2, -20); c.stroke();
+    box(-w / 2, -58, w, 40, 9, color, 'rgba(0,0,0,.22)', 3);
+    box(-w / 2 - 5, -63, w + 10, 10, 5, color, 'rgba(0,0,0,.22)', 3);
+    dot(0, -37, 19, '#fff'); art.text(label, 0, -35, 32, '#263238');
+    wheel(-w / 2 + 20, -11, 11, -spin); wheel(w / 2 - 20, -11, 11, -spin);
+  };
+
+  // Станція: будиночок. Для вантажу — хто живе і скільки замовив, інакше літера чи колір.
+  art.station = function (s, aim) {
+    const w = 116, h = 62, g = s.sign, roof = g.color ? g.color[1] : '#e57373';
+    box(-w / 2 - 4, h / 2 + 2, w + 8, 12, 5, '#b0bec5');
+    box(-w / 2, -h / 2 + 4, w, h, 6, '#fff8e7', aim ? '#fb8c00' : 'rgba(0,0,0,.18)', aim ? 5 : 3);
+    c.beginPath(); c.moveTo(-w / 2 - 8, -h / 2 + 7); c.lineTo(0, -h / 2 - 27); c.lineTo(w / 2 + 8, -h / 2 + 7); c.closePath(); c.fillStyle = roof; c.fill(); c.strokeStyle = 'rgba(0,0,0,.2)'; c.lineWidth = 3; c.stroke();
+    if (g.who) { art.pic(root.core.WHO[g.who][0], -27, 7, 48); art.text(String(g.num), 29, 8, g.num > 9 ? 40 : 48, '#1d3557'); }
+    else if (g.text) art.text(g.text, 0, 8, 56, '#1d3557');
+    else { box(-15, 2, 30, 33, 5, roof); box(-w / 2 + 9, 6, 20, 20, 4, '#90caf9'); box(w / 2 - 29, 6, 20, 20, 4, '#90caf9'); }
+    if (s.served) { dot(w / 2 - 2, -h / 2 + 2, 15, '#43a047'); c.beginPath(); c.moveTo(w / 2 - 9, -h / 2 + 2); c.lineTo(w / 2 - 4, -h / 2 + 8); c.lineTo(w / 2 + 6, -h / 2 - 5); c.strokeStyle = '#fff'; c.lineWidth = 5; c.lineCap = 'round'; c.stroke(); }
   };
   root.art = art;
 })(window.RG = window.RG || {});
