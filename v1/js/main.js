@@ -563,7 +563,7 @@
   if (progress.level) $('level').textContent = 'Рівень ' + (progress.level + 1);
 
   canvas.addEventListener('pointerdown', down);
-  window.addEventListener('pointerdown', function () { audio.wake(); }, true);
+  ['pointerdown', 'pointerup', 'touchend'].forEach(function (n) { window.addEventListener(n, function () { audio.wake(); }, true); }); // iPhone зараховує дотик, коли палець відпустили
   ['touchstart', 'touchmove'].forEach(function (n) { canvas.addEventListener(n, function (e) { e.preventDefault(); }, { passive: false }); });
   document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
   document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
